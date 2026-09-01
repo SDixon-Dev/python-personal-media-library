@@ -1,4 +1,4 @@
-# Dixon Media Library
+# Personal Media Library
 
 A self-hosted web application for cataloguing and browsing a physical film collection, built with a Python/FastAPI backend, a SQLite database, and a vanilla HTML/CSS/JavaScript frontend.
 
