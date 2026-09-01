@@ -1,0 +1,1003 @@
+:root {
+  --bg: #0a0a0d;
+  --bg-panel: #141216;
+  --bg-tile: #1b181d;
+  --text: #e7e3dd;
+  --text-muted: #8c8680;
+  --accent: #ff3b30;
+  --accent-soft: rgba(255, 59, 48, 0.16);
+  --secondary: #35d68a;
+  --secondary-soft: rgba(53, 214, 138, 0.16);
+  --danger: #b3182f;
+  --border: #2c2830;
+  --radius: 3px;
+  --font-display: "Orbitron", sans-serif;
+  --font-body: "Share Tech Mono", "Courier New", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Form controls don't inherit font-family from the page by default in any
+   browser - without this, every input/select/button/textarea silently falls
+   back to the OS UI font regardless of what's set on body, which is exactly
+   why the header search box didn't match the rest of the page. */
+input, select, textarea, button {
+  font-family: inherit;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.app-header {
+  padding: 1.25rem 1rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  text-align: left;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 14px var(--accent-soft), 0 0 2px rgba(255, 59, 48, 0.5);
+}
+
+.search-form {
+  display: flex;
+  gap: 0.4rem;
+  width: 100%;
+  max-width: 420px;
+  margin: 0;
+}
+
+.search-form input {
+  flex: 1;
+  background: var(--bg-tile);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.9rem;
+}
+
+.search-form button {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 0.4rem 1rem;
+  font-size: 0.75rem;
+  cursor: pointer;
+  box-shadow: 0 0 12px var(--accent-soft);
+}
+
+.view-toggle {
+  display: flex;
+  gap: 0;
+  margin: 0 1rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  width: fit-content;
+}
+
+.view-toggle button {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--bg-tile);
+  color: var(--text-muted);
+  border: none;
+  padding: 0.5rem 1.2rem;
+  font-size: 0.75rem;
+  cursor: pointer;
+  border-right: 1px solid var(--border);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.view-toggle button:last-child {
+  border-right: none;
+}
+
+.view-toggle button.active {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.25);
+}
+
+.view-toggle button:not(.active):hover {
+  color: var(--text);
+}
+
+.library-search {
+  margin: 0 1rem 0.75rem;
+}
+
+.library-search input {
+  width: 100%;
+  max-width: 420px;
+  background: var(--bg-tile);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.library-search input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 10px var(--accent-soft);
+}
+
+.library-search input::placeholder {
+  color: var(--text-muted);
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.5rem 1rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Each fieldset is one mutually-exclusive choice (pick at most one option
+   inside it); separate fieldsets combine freely with each other. */
+.filter-group-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.6rem 0.5rem;
+  margin: 0;
+}
+
+.filter-group-box legend {
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  padding: 0 0.3rem;
+}
+
+.select-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.select-group label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.filter-group button {
+  font-family: var(--font-display);
+  background: var(--bg-tile);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.filter-group button:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.filter-group button.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  box-shadow: 0 0 10px var(--accent-soft);
+}
+
+.select-group select {
+  appearance: none;
+  background: var(--bg-tile) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238c8680' stroke-width='1.5' fill='none' fill-rule='evenodd'/%3E%3C/svg%3E") no-repeat right 0.7rem center;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.35rem 1.8rem 0.35rem 0.9rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.select-group select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.multiselect {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.multiselect-label {
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.multiselect-toggle {
+  appearance: none;
+  background: var(--bg-tile);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.35rem 1.6rem 0.35rem 0.9rem;
+  font-size: 0.85rem;
+  font-family: var(--font-body);
+  cursor: pointer;
+  text-align: left;
+  min-width: 90px;
+  position: relative;
+}
+
+.multiselect-toggle::after {
+  content: "▾";
+  position: absolute;
+  right: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.multiselect-panel {
+  position: absolute;
+  top: calc(100% + 0.3rem);
+  left: 0;
+  z-index: 15;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 0.6rem;
+  width: max-content;
+  max-width: 280px;
+  max-height: 260px;
+  overflow-y: auto;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* Same fix as .overlay[hidden]: an author "display" rule beats the UA
+   stylesheet's [hidden] -> display:none even without !important, so
+   without this the panel stays visible regardless of the hidden attribute. */
+.multiselect-panel[hidden] {
+  display: none;
+}
+
+.multiselect-option {
+  font-family: var(--font-display);
+  background: var(--bg-tile);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.multiselect-option:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.multiselect-option.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  box-shadow: 0 0 10px var(--accent-soft);
+}
+
+.filters-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+}
+
+.clear-filters {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.result-count {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.count-number {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--accent);
+  text-shadow: 0 0 12px var(--accent-soft);
+  line-height: 1;
+}
+
+.count-label {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-display);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 0.2rem 0.5rem 0.2rem 0.7rem;
+  font-size: 0.7rem;
+}
+
+.filter-chip button {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 0 0.15rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 1rem;
+  padding: 1rem;
+}
+
+@media (min-width: 700px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  }
+}
+
+.tile {
+  background: var(--bg-tile);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.tile:hover,
+.tile:focus-visible {
+  transform: scale(1.06);
+  border-color: var(--accent);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--accent), 0 0 18px var(--accent-soft);
+  z-index: 5;
+}
+
+.tile-poster-wrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.tile-poster-wrap img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  display: block;
+  background: #000;
+  transition: transform 0.35s ease;
+}
+
+.tile:hover .tile-poster-wrap img {
+  transform: scale(1.08);
+}
+
+.tile-hover-panel {
+  position: absolute;
+  inset: 0;
+  left: 38%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  padding: 0.7rem 0.6rem;
+  background: linear-gradient(to right, transparent, rgba(8, 6, 8, 0.9) 30%, rgba(8, 6, 8, 0.97));
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
+  transform: translateX(105%);
+  transition: transform 0.28s ease;
+  pointer-events: none;
+}
+
+.tile:hover .tile-hover-panel {
+  transform: translateX(0);
+}
+
+.tile-hover-panel span {
+  display: block;
+  text-shadow: 0 0 6px rgba(255, 59, 48, 0.4);
+}
+
+.tile-info {
+  padding: 0.5rem 0.6rem 0.7rem;
+}
+
+.tile-title {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tile-meta {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.empty-state,
+.error-state {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  padding: 2rem;
+  text-align: center;
+}
+
+.error-state {
+  color: #ff8080;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow-y: auto;
+  padding: 2rem 1rem;
+  z-index: 10;
+}
+
+/* Author CSS overrides the UA stylesheet's [hidden] -> display:none even
+   without !important, so the plain "display: flex" above would otherwise
+   keep this full-screen, click-blocking overlay visible at all times. */
+.overlay[hidden] {
+  display: none;
+}
+
+.detail-panel {
+  background: var(--bg-panel);
+  border-radius: var(--radius);
+  max-width: 720px;
+  width: 100%;
+  position: relative;
+  padding: 1.5rem;
+}
+
+.detail-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  background: var(--bg-tile);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  width: 2rem;
+  height: 2rem;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.detail-close:hover {
+  background: rgba(179, 24, 47, 0.18);
+  border-color: var(--danger);
+  color: #ff5a5a;
+}
+
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.detail-poster {
+  display: block;
+  width: 100%;
+  max-width: 180px;
+  margin: 0 auto;
+  border-radius: var(--radius);
+  background: #000;
+}
+
+.detail-info h2 {
+  margin: 0 0 0.25rem;
+}
+
+.detail-info h3 {
+  margin: 1.1rem 0 0.4rem;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.detail-info p {
+  margin: 0.2rem 0;
+  font-size: 0.9rem;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.rating-pill {
+  font-family: var(--font-display);
+  background: var(--bg-tile);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+}
+
+.cast-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.15rem 1rem;
+  font-size: 0.85rem;
+}
+
+.edition-card {
+  background: var(--bg-tile);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.6rem;
+}
+
+.edition-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.edition-card-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.edition-card h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.9rem;
+  font-family: var(--font-display);
+}
+
+.delete-confirm-card {
+  border-color: var(--danger);
+  background: rgba(179, 24, 47, 0.1);
+}
+
+.notes,
+.synopsis {
+  white-space: pre-wrap;
+}
+
+.synopsis {
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.cut-name {
+  margin-top: 0.6rem;
+}
+
+.cut-name:first-child {
+  margin-top: 0;
+}
+
+/* --- Buttons --- */
+
+.secondary-btn,
+.danger-btn,
+.small-btn {
+  font-family: var(--font-body);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-tile);
+  color: var(--text);
+  padding: 0.4rem 0.8rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.secondary-btn:hover {
+  border-color: var(--accent);
+}
+
+.small-btn {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.75rem;
+}
+
+.danger-btn,
+.small-btn.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: transparent;
+}
+
+button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.deleted-message {
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  color: var(--secondary);
+  text-shadow: 0 0 12px var(--secondary-soft);
+}
+
+#save-film-btn,
+#save-edit-btn,
+#confirm-refresh-btn,
+#save-new-edition-btn,
+.save-edition-edit-btn {
+  font-family: var(--font-body);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 0.45rem 1rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  box-shadow: 0 0 12px var(--accent-soft);
+}
+
+.detail-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* --- Forms (edit mode, edition fieldset, search add-film form) --- */
+
+.edit-form label,
+.edition-fieldset label {
+  display: block;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  margin-top: 0.6rem;
+}
+
+.edit-form input[type="number"],
+.edit-form input[type="date"],
+.edit-form textarea,
+.edition-fieldset input[type="text"],
+.edition-fieldset input[type="number"],
+.edition-fieldset select {
+  width: 100%;
+  margin-top: 0.2rem;
+  background: var(--bg-tile);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.edit-form textarea {
+  resize: vertical;
+  font-family: inherit;
+}
+
+.delete-confirm-input {
+  width: 100%;
+  margin-top: 0.6rem;
+  background: var(--bg-tile);
+  color: var(--text);
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  padding: 0.5rem 0.7rem;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+}
+
+.delete-confirm-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(179, 24, 47, 0.35);
+}
+
+.checkbox-row {
+  display: flex !important;
+  align-items: center;
+  gap: 0.4rem;
+  text-transform: none !important;
+  font-size: 0.9rem !important;
+  color: var(--text) !important;
+}
+
+.checkbox-row input {
+  width: auto;
+}
+
+.edition-fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem 0.9rem 1rem;
+  margin: 0.75rem 0;
+}
+
+.edition-fieldset legend {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0 0.3rem;
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0 0.75rem;
+}
+
+.cuts-picker {
+  margin-top: 0.6rem;
+}
+
+.cuts-checkboxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+}
+
+.cut-checkbox {
+  display: flex !important;
+  align-items: center;
+  gap: 0.3rem;
+  text-transform: none !important;
+  font-size: 0.85rem !important;
+  color: var(--text) !important;
+  background: var(--bg-tile);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem;
+}
+
+.cut-checkbox input {
+  width: auto;
+}
+
+.new-cut-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.new-cut-row input {
+  flex: 1;
+  min-width: 100px;
+  background: var(--bg-tile);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.new-cut-row button {
+  background: var(--bg-tile);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+/* --- Search results --- */
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.search-result {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  background: var(--bg-tile);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.4rem 0.7rem;
+  cursor: pointer;
+  color: var(--text);
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.search-result img {
+  width: 36px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #000;
+  flex-shrink: 0;
+}
+
+/* --- Watchlist (secondary/green accent) --- */
+
+.watchlist-btn {
+  border-color: var(--secondary);
+  color: var(--secondary);
+}
+
+.watchlist-tile-actions {
+  display: flex;
+  gap: 0.3rem;
+  padding: 0 0.6rem 0.6rem;
+}
+
+.watchlist-action-btn {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  flex: 1;
+  background: var(--secondary-soft);
+  color: var(--secondary);
+  border: 1px solid var(--secondary);
+  border-radius: 4px;
+  padding: 0.3rem 0.3rem;
+  font-size: 0.6rem;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.watchlist-action-btn:hover {
+  background: var(--secondary);
+  color: #06140d;
+}
+
+.watchlist-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--secondary-soft);
+  border: 1px solid var(--secondary);
+  border-radius: var(--radius);
+  color: var(--secondary);
+  font-size: 0.8rem;
+}
+
+.watchlist-banner .detail-toolbar {
+  margin: 0;
+}
+
+.watched-toggle {
+  border-color: var(--border);
+}
+
+.watched-toggle.is-watched {
+  border-color: var(--secondary);
+  color: var(--secondary);
+  background: var(--secondary-soft);
+}

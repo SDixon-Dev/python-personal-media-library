@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dixon Media Library</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1>Dixon Media Library</h1>
+
+    <form id="search-form" class="search-form" autocomplete="off">
+      <input type="search" id="search-input" placeholder="Search TMDB to add a film…" aria-label="Search TMDB to add a film">
+      <button type="submit">Search</button>
+    </form>
+  </header>
+
+  <nav class="view-toggle" id="view-buttons">
+    <button type="button" class="active" data-value="">Collection</button>
+    <button type="button" data-value="watchlist">Watchlist</button>
+  </nav>
+
+  <div class="library-search">
+    <input type="search" id="library-search-input" placeholder="Search your library…" aria-label="Search your library" autocomplete="off">
+  </div>
+
+  <section class="filter-bar">
+    <fieldset class="filter-group-box" id="watched-group">
+      <legend>Watched</legend>
+      <div class="filter-group" id="watched-buttons">
+        <button type="button" class="active" data-value="">All</button>
+        <button type="button" data-value="true">Watched</button>
+        <button type="button" data-value="false">Unwatched</button>
+      </div>
+    </fieldset>
+
+    <fieldset class="filter-group-box" id="format-group">
+      <legend>Format</legend>
+      <div class="filter-group" id="format-buttons">
+        <button type="button" class="active" data-value="">Any</button>
+        <button type="button" data-value="Blu-ray">Blu-ray</button>
+        <button type="button" data-value="DVD">DVD</button>
+        <button type="button" data-value="both">Blu-ray &amp; DVD</button>
+      </div>
+    </fieldset>
+
+    <div class="filter-group-box select-group">
+      <div class="multiselect" id="genre-multiselect">
+        <span class="multiselect-label">Genre</span>
+        <button type="button" class="multiselect-toggle" id="genre-toggle">All</button>
+        <div class="multiselect-panel" id="genre-panel" hidden></div>
+      </div>
+      <label>BBFC
+        <select id="bbfc-select" aria-label="Filter by BBFC rating">
+          <option value="">All</option>
+        </select>
+      </label>
+      <label>Sort
+        <select id="sort-select" aria-label="Sort by">
+          <option value="title">Title (A–Z)</option>
+          <option value="rating_combined">Highest Rated</option>
+          <option value="rating_user">My Rating</option>
+          <option value="year_desc">Newest First</option>
+          <option value="year_asc">Oldest First</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <div id="filters-summary" class="filters-summary">
+    <span id="result-count" class="result-count"></span>
+    <div id="active-filters" class="active-filters"></div>
+    <button type="button" id="clear-filters" class="clear-filters" hidden>Clear filters</button>
+  </div>
+
+  <main id="grid" class="grid" aria-live="polite"></main>
+
+  <div id="detail-overlay" class="overlay" hidden>
+    <div id="detail-panel" class="detail-panel"></div>
+  </div>
+
+  <div id="search-overlay" class="overlay" hidden>
+    <div id="search-panel" class="detail-panel"></div>
+  </div>
+
+  <script type="module" src="/static/js/catalogue.js"></script>
+  <script type="module" src="/static/js/search.js"></script>
+</body>
+</html>

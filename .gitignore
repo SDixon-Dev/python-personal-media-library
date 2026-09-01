@@ -1,3 +1,7 @@
+# App-managed data: SQLite database and downloaded poster images.
+# User-specific collection data, not source - and posters are large binaries.
+/data/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
