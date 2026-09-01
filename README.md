@@ -1,937 +1,229 @@
-# Personal Media Library Manager (Python)
+# Dixon Media Library
 
-A Python-based personal media management system designed to catalogue and manage a physical film collection using **Obsidian**, **TMDB** and **OMDb**.
+A self-hosted web application for cataloguing and browsing a physical film collection, built with a Python/FastAPI backend, a SQLite database, and a vanilla HTML/CSS/JavaScript frontend.
 
-The project automates the process of creating structured film records by searching online movie databases, retrieving film metadata, downloading poster artwork and generating organised Markdown notes within an Obsidian vault.
-
-The system has been developed iteratively from a basic film importer into a more comprehensive collection management tool capable of creating, updating and maintaining records for physical Blu-ray and DVD editions.
+The project began as a terminal script that imported film metadata into an Obsidian vault. It has since been rebuilt from the ground up into a standalone local web app: a poster-grid browser with live search and filtering, a TMDB-powered search-and-add flow with physical edition tracking, in-place editing, and a watchlist for films not yet owned or watched.
 
 ---
 
 ## Overview
 
-The Personal Media Library Manager was created to replace a manually maintained spreadsheet-based film collection with a more flexible and automated system.
+The Dixon Media Library replaces a manually maintained spreadsheet — and later a Markdown-based Obsidian vault — with a proper database-backed application.
 
-Rather than manually entering information for every film, the Python importer allows the user to search for a film by title and select the correct result.
+Rather than manually entering information for every film, the app lets you search TMDB by title, pick the correct result, and automatically pulls in:
 
-The application then retrieves information including:
-
-- Film title
-- Release year
-- Runtime
+- Title, release year, runtime
 - Genres
-- TMDB rating
-- IMDb rating
-- Rotten Tomatoes score
+- TMDB rating, IMDb rating, Rotten Tomatoes score (via OMDb)
 - BBFC classification
-- Poster artwork
-- Cast
-- Directors
-- Writers
-- Directors of Photography
-- Producers
-- Editors
-- Composers
+- Poster artwork and synopsis
+- Cast, directors, writers, directors of photography, producers, editors, composers
+- The film's TMDB "Collection" (franchise), used to keep sequels grouped and in release order when browsing
 
-Collection-specific information can then be added separately, including:
-
-- Physical format
-- Edition
-- Film cut
-- Edition runtime
-- BBFC classification
-- Storage location
-- Audio information
-- Edition-specific notes
-
-The resulting metadata is stored as structured YAML within Markdown film notes that can be viewed and filtered through **Obsidian Bases**.
+Collection-specific information is then tracked separately per physical copy: format (Blu-ray / DVD / 4K UHD), edition name, cut(s), runtime, BBFC rating, packaging, aspect ratio, sound, region, disc count, publisher, storage location, and extras — since the same film can exist in multiple physical editions.
 
 ---
 
 ## Technologies Used
 
-- Python 3
-- Obsidian
-- Obsidian Bases
-- TMDB API
-- OMDb API
-- Requests
-- python-dotenv
-- PyYAML
-- pathlib
-- JSON
-- YAML
-- Markdown
-- Git
-- GitHub
+**Backend**
+- Python 3.13
+- FastAPI + Uvicorn
+- SQLAlchemy 2.0 (ORM) over SQLite
+- Pydantic (request/response validation)
+- httpx (async TMDB/OMDb API clients)
+- pytest
+
+**Frontend**
+- Vanilla HTML, CSS and JavaScript (ES modules, no build step, no framework)
+- Google Fonts (Orbitron / Share Tech Mono)
+
+**External APIs**
+- TMDB API — primary metadata source, including collection/franchise data
+- OMDb API — supplemental IMDb and Rotten Tomatoes ratings
+
+**Tooling**
+- Git, GitHub
 
 ---
 
-# Project Structure
+## Project Structure
 
-The application is separated into several Python modules, each responsible for a different part of the system.
+```
+backend/
+├── main.py                 FastAPI app: mounts routers, serves the frontend
+├── config.py                Typed settings loaded once from .env
+├── db.py                    SQLAlchemy engine/session setup
+├── models.py                ORM models (films, genres, cast, crew, cuts,
+│                             editions, film_history)
+├── schemas.py                Pydantic request/response models
+├── clients/                 Async TMDB and OMDb API clients
+├── services/                 Business logic: film CRUD, TMDB refresh/merge,
+│                             sort-key computation, rating aggregation
+├── routers/                  API endpoints: films, editions, search, posters
+└── tests/                    pytest unit tests for the pure-function services
 
-## `main.py`
+frontend/
+├── index.html
+└── static/
+    ├── css/styles.css        Single stylesheet, theme via CSS custom properties
+    └── js/                   ES modules: api.js, catalogue.js, search.js,
+                               detail.js, editions.js, dom.js
 
-Acts as the main entry point for the application.
+scripts/
+└── backfill_overview.py, backfill_franchise_sort.py
+    One-off scripts that backfilled fields (synopsis, franchise membership)
+    the original importer never captured, run once against the migrated data.
 
-It controls the overall workflow including:
-
-- Searching for films
-- Displaying search results
-- Allowing the user to select a film
-- Retrieving metadata
-- Displaying film information
-- Checking whether a film already exists
-- Creating new records
-- Updating existing records
-- Managing collection-specific information
-- Managing physical editions
-- Confirming changes before saving
-
----
-
-## `tmdb_client.py`
-
-Handles communication with **The Movie Database (TMDB)**.
-
-It is responsible for retrieving information such as:
-
-- Film search results
-- Film details
-- Release dates
-- Runtime
-- Genres
-- Cast
-- Crew
-- External IDs
-- Poster paths
-
-TMDB provides the primary source of film metadata used by the importer.
-
----
-
-## `omdb_client.py`
-
-Handles communication with the **OMDb API**.
-
-OMDb supplements the TMDB information with additional ratings and identifiers, including:
-
-- IMDb ratings
-- Rotten Tomatoes scores
-- IMDb identifiers
-
-This allows metadata from multiple sources to be combined into a single film record.
-
----
-
-## `obsidian_manager.py`
-
-Handles interaction between the Python importer and the Obsidian film library.
-
-Responsibilities include:
-
-- Creating Markdown film notes
-- Reading existing film notes
-- Updating existing notes
-- Parsing YAML frontmatter
-- Writing YAML metadata
-- Creating safe Windows filenames
-- Matching existing film records
-- Normalising film titles
-- Migrating older metadata structures
-- Managing physical editions
-- Preventing incorrect film matches
-
-This module allows the film database to evolve without requiring every existing note to be manually recreated.
-
----
-
-## `.env`
-
-Stores environment-specific configuration and API credentials.
-
-Examples include:
-
-- TMDB API credentials
-- OMDb API credentials
-- Obsidian film folder location
-- Poster storage location
-
-Sensitive API credentials should not be committed to GitHub.
-
----
-
-# Film Import Workflow
-
-The program follows a structured workflow when adding a film.
-
-### 1. Search
-
-The user enters a film title.
-
-The program searches TMDB and displays matching films along with their release years.
-
-### 2. Selection
-
-The user selects the correct film from the search results.
-
-This helps distinguish remakes, sequels and films with similar titles.
-
-### 3. Metadata Retrieval
-
-The program retrieves the selected film's metadata from TMDB and OMDb.
-
-### 4. Poster Download
-
-Poster artwork is downloaded and stored within the Obsidian library's assets directory.
-
-### 5. Existing Record Check
-
-The program checks whether the selected film already exists in the Obsidian library.
-
-TMDB IDs are used as the primary identifier where available.
-
-Title and release year provide a fallback matching mechanism.
-
-### 6. Collection Information
-
-The user can enter information relating specifically to their physical copy of the film.
-
-### 7. Preview
-
-Changes are displayed before the film note is written.
-
-### 8. Save
-
-The user confirms the operation and the Markdown film record is created or updated.
-
----
-
-# Film Metadata
-
-Each film is stored as a Markdown document containing YAML frontmatter.
-
-A simplified record may contain:
-
-```yaml
-title: Alien
-year: 1979
-
-genres:
-  - Horror
-  - Science Fiction
-
-ratings:
-  imdb: 8.5
-  rotten_tomatoes: 93
-  letterboxd:
-  tmdb: 8.2
-
-watched: false
-
-ids:
-  tmdb: 348
-  imdb: tt0078748
+data/                        Gitignored: the SQLite database and downloaded
+                              poster images. Created automatically on first run.
 ```
 
-The structured metadata allows Obsidian to treat the collection similarly to a database.
+### Backend module responsibilities
+
+**`backend/models.py`** defines the schema: `films` is the aggregate root, with normalised child tables for `genres`, `cast_members`, `crew_members` (one table with a `role` column rather than nine separate lists), `cuts`, and `editions` (with junction tables for which cuts belong to which edition, plus `edition_sound`/`edition_extras`). A `film_history` table stores a JSON snapshot before every destructive write, acting as an undo/audit log — the modern equivalent of the old app's `.backup` files.
+
+**`backend/services/film_service.py`** is the orchestration layer: building a TMDB search preview, creating a film (with its editions and genres in one transaction), merging a TMDB "refresh" while preserving manually-entered data (a rating the user typed in isn't overwritten by a blank fetch; a BBFC rating is only filled in if it was previously empty), and promoting or dismissing watchlist entries.
+
+**`backend/services/sort_title.py`** computes the sort key used for alphabetical browsing. It strips leading articles ("The Batman" → sorts as "Batman"), treats leading numbers numerically rather than lexicographically (so "12 Strong" sorts before "102 Dalmatians"), and — using TMDB's collection data — groups a franchise's films together in release order rather than scattering them by each sequel's own subtitle.
+
+**`backend/clients/`** wrap the TMDB and OMDb HTTP APIs with `httpx.AsyncClient`, decoding responses as UTF-8 explicitly rather than relying on auto-detected encoding (the original `requests`-based client occasionally mojibake'd non-English cast names for exactly this reason).
 
 ---
 
-# Physical Edition Management
+## Features
 
-A film can contain information about one or more physical copies.
+### Browsing
 
-For example:
+- Poster-grid view with hover previews (rating, BBFC, formats owned)
+- Live title search that filters the grid as you type
+- Filters: watched/unwatched, format (Blu-ray, DVD, or both), multi-select genre, BBFC rating — all combinable, with active filters shown as removable chips
+- Sort by title (franchise-aware), highest rated, your own rating, or release year
 
-```yaml
-editions:
-  - format: Blu-ray
-    edition_name: Standard Edition
-    cuts:
-      - Theatrical Edition
-    runtime: 117
-    bbfc: 15
-    location: Blu-ray Collection
-```
+### Adding films
 
-This allows the system to represent situations where the same film is owned:
+- Search TMDB by title, preview full metadata before saving, optionally add one or more physical editions (format, cuts, packaging, sound, region, etc.) in the same step
+- Add straight to the collection, or to the **watchlist** for films you want but don't yet own
 
-- On multiple formats
-- In different editions
-- With theatrical and extended cuts
-- With different runtimes
-- With different audio configurations
+### Editing
 
----
+- Toggle watched status with one click
+- Edit notes, personal rating, and Letterboxd rating directly
+- "Refresh from TMDB" re-fetches fresh metadata and shows a preview before committing — a title mismatch (wrong TMDB ID) is refused rather than silently overwriting the record
+- Add, edit, or delete individual physical editions, with duplicate-edition detection
 
-# Multiple Versions of the Same Film
+### Watchlist
 
-Films can share identical titles despite being completely different productions.
+Films you want to watch or buy live in a separate view, excluded from the main collection. From there:
+- **Seen It** removes the entry from the watchlist without adding it to the collection (this app tracks a *physical* collection, so "watched it on streaming" isn't the same as owning a copy)
+- **Bought It** promotes the film into the collection, where physical edition details can then be added
 
-For example:
+### Safety
 
-```text
-Planet of the Apes (1968)
-Planet of the Apes (2001)
-```
-
-Earlier versions of the importer primarily relied on title matching.
-
-The matching system was improved to use:
-
-1. TMDB ID as the primary identifier
-2. Title and year as a fallback
-
-This prevents remakes and films sharing the same title from incorrectly updating each other's records.
-
-Filename collision handling can additionally distinguish records using release years where necessary.
+- Deleting a film requires typing its title to confirm
+- Every destructive change is snapshotted to `film_history` first
 
 ---
 
-# Title Normalisation
+## Running the Project
 
-Film titles can contain unusual punctuation and Unicode characters.
+### 1. Requirements
 
-For example:
-
-```text
-Alien³
-```
-
-Title normalisation was introduced so that these characters can be handled consistently when comparing records without incorrectly treating separate films as identical.
-
-The system also normalises whitespace and filename formatting.
-
----
-
-# Safe Filename Generation
-
-Film titles may contain characters that cannot safely be used in Windows filenames.
-
-The importer automatically converts invalid characters when generating Markdown filenames.
-
-For example, punctuation such as a colon can be replaced with a hyphen.
-
-Whitespace around generated hyphens is also standardised so filenames remain consistent.
-
-Example:
-
-```text
-The Lord of the Rings: The Two Towers
-```
-
-can become:
-
-```text
-The Lord of the Rings - The Two Towers.md
-```
-
-rather than producing inconsistent variants such as:
-
-```text
-The Lord of the Rings- The Two Towers.md
-```
-
----
-
-# Obsidian Film Catalogue
-
-The generated film notes are displayed using **Obsidian Bases**.
-
-This creates database-style views over the underlying Markdown files.
-
-The main catalogue can display properties such as:
-
-| Property | Description |
-|---|---|
-| Title | Film title |
-| Year | Release year |
-| Genres | Film genres |
-| Runtime | Runtime in minutes |
-| BBFC | UK classification |
-| IMDb | IMDb rating |
-| Rotten Tomatoes | Rotten Tomatoes score |
-| Letterboxd | Letterboxd rating |
-| TMDB | TMDB rating |
-| Watched | Whether the film has been watched |
-
----
-
-## Sort Title
-
-A calculated **Sort Title** property is used so leading articles do not distort alphabetical sorting.
-
-For example:
-
-```text
-The Batman
-```
-
-can be sorted under:
-
-```text
-Batman
-```
-
-rather than every title beginning with `The` appearing together.
-
-The same approach can account for leading articles such as:
-
-- The
-- A
-- An
-
-while the actual film title remains unchanged.
-
----
-
-# Catalogue Views
-
-Several Obsidian Base views have been created to make the collection easier to browse.
-
-## All Films
-
-Displays the complete film collection.
-
-## Watched
-
-Displays films marked as watched.
-
-## Unwatched
-
-Displays films that have not yet been marked as watched.
-
-## Blu-ray
-
-Displays films with a Blu-ray physical edition.
-
-## DVD
-
-Displays films with a DVD physical edition.
-
-## Posters
-
-Provides a visual card-based representation of the film collection.
-
-Each card can display the film poster alongside selected metadata such as:
-
-- Title
-- Year
-- TMDB rating
-- BBFC classification
-
-Selecting a card opens the complete film note.
-
----
-
-# Development Iterations
-
-The project has gone through several development stages as the requirements of the collection became more complex.
-
-## Version 1 — Basic Film Importer
-
-The initial version focused on searching TMDB and retrieving basic film information.
-
----
-
-## Version 2 — Obsidian Integration
-
-The importer was expanded to generate Markdown records within an Obsidian vault.
-
----
-
-## Version 3 — Poster Integration
-
-TMDB poster artwork was added to the import process.
-
-
----
-
-## Version 4 — Cast and Crew Metadata
-
-TMDB credits were integrated to provide more detailed production information.
-
----
-
-## Version 5 — Existing Film Updates
-
-The application was expanded from simply creating films to maintaining existing records.
-
----
-
-## Version 6 — Physical Collection Management
-
-Collection-specific metadata was separated from general film metadata.
-Multiple physical editions can be associated with the same film.
-
----
-
-## Version 7 — Edition Editing and Deletion
-
-Physical-edition management was expanded so existing records can be maintained rather than only appended.
-
----
-
-## Version 8 — Improved Film Matching
-
-Testing identified problems with films containing unusual characters and films sharing similar or identical names.
-
-Examples used during development included:
-
-```text
-Alien
-Alien³
-```
-
-and:
-
-```text
-Planet of the Apes (1968)
-Planet of the Apes (2001)
-```
-
----
-
-## Version 9 — Obsidian Catalogue
-
-Obsidian Bases were introduced to provide a graphical database interface over the Markdown records.
-Calculated properties were also introduced for information stored within nested YAML structures.
-
----
-
-# Testing and Debugging
-
-The application has been tested incrementally throughout development.
-
-Testing has included both expected workflows and edge cases discovered while importing the real physical film collection.
-
----
-
-## Existing Record Testing
-
-Films were repeatedly imported to verify that the system updates an existing record instead of creating unnecessary duplicates.
-
----
-
-## Metadata Migration Testing
-
-Older records were tested against newer versions of the schema.
-
-A metadata migration process was introduced so older records can be upgraded to the current structure.
-
----
-
-## Physical Edition Testing
-
-Physical edition management was tested by:
-
-- Adding editions
-- Editing editions
-- Adding multiple formats
-- Removing editions
-- Testing duplicate entries
-
-An accidental duplicate Blu-ray edition provided a practical test case for the edition deletion functionality.
-
----
-
-## Unicode Title Testing
-
-`Alien³` exposed a title-matching edge case.
-
-The system originally risked treating:
-
-```text
-Alien
-```
-
-and:
-
-```text
-Alien³
-```
-
-as equivalent.
-
-The title normalisation and matching logic was revised to prevent this behaviour.
-
----
-
-## Duplicate Film Title Testing
-
-The collection contains both the 1968 and 2001 versions of:
-
-```text
-Planet of the Apes
-```
-
-This exposed the limitation of using titles alone as film identifiers.
-
-TMDB ID matching and title/year fallback logic were introduced to distinguish different films with identical titles.
-
----
-
-## Filename Testing
-
-Film titles containing punctuation were tested to ensure generated filenames remain valid on Windows.
-
-Filename formatting was also improved to provide consistent spacing around replacement hyphens.
-
----
-
-## Real Collection Testing
-
-Rather than testing solely with sample records, the importer has been used to populate the actual Blu-ray collection.
-
-This provides a larger and more varied dataset for identifying:
-
-- Duplicate titles
-- Unusual punctuation
-- Missing metadata
-- Multiple editions
-- Different classifications
-- Different cuts
-- Metadata inconsistencies
-
----
-
-# Running the Project
-
-## 1. Requirements
-
-Ensure Python 3 is installed.
-
-Install the required packages:
+Python 3.11+.
 
 ```bash
-python -m pip install requests python-dotenv pyyaml
+python -m pip install -e ".[dev]"
 ```
 
----
+### 2. Configure environment variables
 
-## 2. Configure Environment Variables
+Copy `.env.example` to `.env` and fill in:
 
-Create a `.env` file containing the required API credentials and directory configuration.
-
-## 3. Configure the Obsidian Vault
-
-The project expects an Obsidian structure containing locations for film notes and poster artwork.
-
-For example:
-
-```text
-Home Film Library/
-│
-├── Assets & Posters/
-│
-├── Dashboards/
-│   └── Film Catalogue
-│
-├── Films/
-│
-└── Templates/
-    └── Movie Template
+```
+TMDB_BEARER_TOKEN=   # TMDB API Read Access Token
+OMDB_API_KEY=        # OMDb API key
 ```
 
----
+`DATABASE_PATH` and `POSTER_FOLDER` have sensible defaults and don't need to be changed.
 
-## 4. Run the Importer
+### 3. Run it
 
-From the project directory:
+Double-click `run.bat` (Windows) — it starts the server and opens your browser automatically — or run directly:
 
 ```bash
-python main.py
+python -m uvicorn backend.main:app --port 8000
 ```
 
-The application will then prompt for a film search.
+Then open **http://127.0.0.1:8000**. The SQLite database and poster folder are created automatically on first run.
 
----
+### 4. Run the tests
 
-# Future Improvements
-
-## Continuous Import Workflow
-
-Allow the user to search for another film immediately after creating or updating a record rather than requiring the Python program to be restarted.
-
-The workflow could become:
-
-```text
-Search
-  ↓
-Select Film
-  ↓
-Create / Update
-  ↓
-Search for another film?
-  ↓
-Yes → Search again
-No  → Exit
+```bash
+python -m pytest backend/tests
 ```
 
 ---
 
-## Automatic Filename Collision Management
+## Data Model
 
-Automatically detect films sharing the same title and append the release year when necessary.
+Each film is a row in `films` with normalised child tables for its many-valued data:
 
-For example:
-
-```text
-Planet of the Apes (1968).md
-Planet of the Apes (2001).md
+```
+films
+├── genres            (many-to-many via a per-film join table)
+├── cast_members       (actor, character, billing order)
+├── crew_members       (name, role, sort order — one table, nine roles)
+├── cuts                (name, runtime, BBFC rating — e.g. "Theatrical Edition")
+└── editions            (format, edition name, packaging, aspect ratio, ...)
+    ├── edition_cuts     (which of the film's cuts this edition contains)
+    ├── edition_sound
+    └── edition_extras
 ```
 
----
-
-## Additional Ratings
-
-Expand rating support to include additional sources such as Letterboxd where technically and legally appropriate.
+Ratings are stored per source (`rating_tmdb`, `rating_imdb`, `rating_rotten_tomatoes`, `rating_letterboxd`, `rating_user`) alongside a precomputed `rating_combined` — the average of whichever external sources are populated, normalised to a 0–10 scale, recalculated whenever a source rating changes. A film's personal rating is always kept separate from that average.
 
 ---
 
-## Improved Edition Management
+## Development History
 
-Allow more detailed physical media information including:
+**v1 — Terminal importer.** A CLI script searched TMDB, let the user pick a result, and printed the metadata.
 
-- Disc count
-- Steelbook editions
-- Collector's editions
-- 4K UHD
-- Box sets
-- Region codes
-- HDR format
-- Dolby Vision
-- Audio codecs
-- Commentary tracks
-- Special features
+**v2–v9 — Obsidian integration.** The importer grew to write Markdown notes with YAML frontmatter into an Obsidian vault, add poster downloads and cast/crew data, support updating existing records, track physical editions separately from film metadata, and fix matching bugs uncovered by the real collection — Unicode titles (`Alien` vs `Alien³`), duplicate titles across different films (`Planet of the Apes` 1968 vs 2001), and Windows filename sanitisation.
+
+**v10 — Web app rebuild.** The terminal/Obsidian workflow was replaced entirely with this FastAPI + SQLite application: the 364-film collection was migrated from the Obsidian vault in one pass, then the app grew a REST API, a browser frontend, TMDB-refresh and edit flows, a watchlist, franchise-aware sorting, and a themed UI — while carrying over the matching, sorting, and data-preservation logic the earlier versions had already worked out.
 
 ---
 
-## Collection Statistics
+## Testing
 
-Generate statistics such as:
+The pure-function services (title normalisation, sort-key computation, rating aggregation) have unit test coverage under `backend/tests/`, including the specific edge cases discovered during real-collection use: `Alien³`, both `Planet of the Apes` entries, numeric-leading titles (`'71`, `10 Cloverfield Lane`, `102 Dalmatians`), and franchise chronological ordering (Captain America, Alien, Bourne).
 
-- Total films
-- Total Blu-rays
-- Total DVDs
-- Watched percentage
-- Unwatched percentage
-- Films by decade
-- Films by genre
-- Average runtime
-- Average rating
-- BBFC distribution
+The rest of the application (API endpoints, database writes, the TMDB refresh/merge logic) has been exercised through manual and scripted end-to-end testing against the real migrated collection rather than an automated integration suite.
 
 ---
 
-## Dashboard Visualisations
+## Future Improvements
 
-Create charts and summaries showing the composition of the collection.
-
-Potential visualisations include:
-
-- Films by decade
-- Films by genre
-- Films by format
-- Ratings distribution
-- Runtime distribution
-- Watched vs unwatched
+- **Media playback** — the schema already reserves a `media_file_path` column; a range-request streaming endpoint (FastAPI/Starlette supports this natively) would let ripped video files be played directly from the app
+- **Packaging for distribution** — Dockerising the app so others could self-host it against their own library, in the spirit of Jellyfin/Plex/Sonarr
+- **Native/PWA wrapper** — installing the existing responsive frontend as a home-screen PWA on mobile, or wrapping it with Tauri/Electron for a desktop app icon
+- **Browse by franchise** — a dedicated collection/franchise view, now that TMDB collection membership is already captured
+- **Restore from history** — `film_history` already snapshots every destructive change; a UI to browse and restore from it would complete the undo story
+- **Automated API/integration tests** — extend the current unit-test coverage to the FastAPI routes and database layer
 
 ---
 
-## Search and Filtering Improvements
+## Skills Demonstrated
 
-Create additional Obsidian views for:
-
-- Genre
-- Decade
-- BBFC classification
-- Director
-- Runtime
-- Rating
-- Physical format
-- Collection location
-
----
-
-## Graphical User Interface
-
-Replace or supplement the command-line interface with a graphical application.
-
-A future GUI could provide:
-
-- Search bar
-- Search result posters
-- Film previews
-- Metadata editing
-- Physical edition management
-- Collection browsing
-- Filters
-- Poster grids
-- Statistics
-
----
-
-## Standalone Application
-
-A longer-term development goal is to move beyond Obsidian and create a dedicated personal media library application.
-
-The existing Python importer and structured metadata could provide the foundation for:
-
-```text
-Current System
-Python + APIs + Obsidian
-        ↓
-Desktop/Web Interface
-        ↓
-Dedicated Media Library Manager
-```
-
-This would retain the automated metadata collection developed in the current project while providing a purpose-built user interface.
-
----
-
-## Automated Testing
-
-Introduce a formal automated test suite for functions such as:
-
-- Title normalisation
-- Filename generation
-- Duplicate detection
-- Metadata migration
-- YAML parsing
-- Film matching
-- Edition creation
-- Edition deletion
-
-Tests should include edge cases such as:
-
-```text
-Alien
-Alien³
-Planet of the Apes (1968)
-Planet of the Apes (2001)
-'71
-The Lord of the Rings: The Two Towers
-```
-
----
-
-## Error Handling
-
-Improve handling of:
-
-- API connection failures
-- Missing API results
-- Invalid user input
-- Missing poster artwork
-- Malformed YAML
-- Missing environment variables
-- File permission errors
-- Interrupted downloads
-
----
-
-## Backup and Recovery
-
-Introduce automatic backups before modifying existing film notes.
-
-This would provide additional protection against accidental data loss when updating the collection.
-
----
-
-# Skills Demonstrated
-
-This project demonstrates practical experience with:
-
-- Python programming
-- Modular application design
-- Functions
-- Loops and conditional logic
-- Dictionaries and lists
-- File handling
-- pathlib
-- JSON
-- YAML
-- Markdown
-- REST APIs
-- API authentication
-- HTTP requests
-- Environment variables
-- Data parsing
-- Data transformation
-- Unicode handling
-- String normalisation
-- Filename sanitisation
-- Duplicate detection
-- Unique identifiers
-- Data migration
-- CRUD-style operations
-- Metadata management
-- Input validation
-- Error handling
-- Obsidian
-- Obsidian Bases
-- Database-style filtering
-- Calculated properties
-- Testing
-- Debugging
-- Refactoring
-- Edge-case analysis
-- Git
-- GitHub
-
----
-
-# Learning Outcomes
-
-Through developing and expanding this project I developed a stronger understanding of:
-
-- Designing a Python application across multiple modules rather than a single script.
-- Integrating external REST APIs into a Python application.
-- Combining information retrieved from multiple data sources.
-- Managing API credentials securely using environment variables.
-- Representing structured information using YAML.
-- Programmatically creating and updating Markdown documents.
-- Designing metadata structures that can evolve as project requirements change.
-- Migrating older data when a schema is updated.
-- Separating general film metadata from information relating to individual physical copies.
-- Using unique identifiers rather than names alone to identify records reliably.
-- Handling films with identical or unusual titles.
-- Working with Unicode characters and filename restrictions.
-- Designing safeguards before modifying existing data.
-- Building interactive command-line workflows.
-- Using real collection data to uncover edge cases that small test datasets may not expose.
-- Creating database-style interfaces over structured Markdown data with Obsidian Bases.
-- Developing filtered and visual views over the same underlying dataset.
-- Refactoring working code as requirements become more complex.
-- Identifying opportunities to evolve a prototype into a larger standalone application.
-
----
-
-## Current Project Status
-
-The core film importing and collection management system is functional.
-
-The current implementation supports:
-
-- Film searching
-- Metadata retrieval
-- Poster downloading
-- Film note creation
-- Existing film updates
-- Cast and crew metadata
-- Ratings
-- Physical edition management
-- Edition editing and deletion
-- Duplicate-title handling
-- Obsidian catalogue views
-- Poster browsing
-- Blu-ray collection management
-
-The Blu-ray collection has been populated using the importer and is being used as the main real-world dataset for continued development and testing.
+- REST API design with FastAPI, Pydantic request/response validation, and OpenAPI documentation
+- Relational schema design with SQLAlchemy 2.0 (normalised child tables, junction tables, cascading deletes)
+- Async Python (httpx-based API clients, async route handlers)
+- Frontend development without a framework: DOM manipulation, event delegation, CSS custom properties for theming, responsive layout
+- REST client/server integration between a vanilla JS frontend and a JSON API
+- Data migration: moving an existing dataset from flat files (Markdown/YAML) into a relational database, with idempotent re-run safety
+- Unit testing pure business logic with pytest
+- Debugging real framework gotchas surfaced during development — a SQLAlchemy flush-ordering bug (INSERTs before DELETEs within one flush breaking a clear-and-re-add pattern), a CSS cascade bug (author styles silently overriding the `hidden` attribute), and a character-encoding bug in the original API client
+- Designing for backward-incompatible schema evolution — every new field added during development was backfilled onto the real, already-populated collection rather than requiring a fresh start
 
 ---
 
