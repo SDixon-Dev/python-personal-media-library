@@ -523,30 +523,6 @@ def manage_physical_editions(metadata):
         if choice == "1":
             new_edition = create_physical_edition(cuts)
 
-            duplicate = next(
-                (
-                    existing
-                    for existing in editions
-                    if editions_match(
-                        existing,
-                        new_edition,
-                    )
-                ),
-                None,
-            )
-
-            if duplicate:
-                print(
-                    "\nA matching edition already exists."
-                )
-
-                confirm = input(
-                    "Add it anyway? (y/n): "
-                ).strip().lower()
-
-                if confirm != "y":
-                    continue
-
             # Check whether an identical physical edition already exists.
             duplicate = next(
                 (
@@ -588,8 +564,6 @@ def manage_physical_editions(metadata):
             else:
                 editions.append(new_edition)
                 print("\nPhysical edition added.")
-
-                print("\nEdition added.")
 
         # -------------------------
         # EDIT

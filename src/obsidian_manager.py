@@ -615,48 +615,6 @@ def find_matching_film_note(title, tmdb_id=None, year=None):
 
     return None
 
-    # Normalise the title so punctuation differences do not matter.
-    def normalise(value):
-        if not value:
-            return ""
-
-        import re
-
-        value = value.lower()
-        value = re.sub(r"[^a-z0-9]+", " ", value)
-
-        return " ".join(value.split())
-
-    target_title = normalise(title)
-
-    # Check every Markdown file inside the Films folder.
-    for filename in os.listdir(OBSIDIAN_FILMS_FOLDER):
-
-        if not filename.endswith(".md"):
-            continue
-
-        file_path = os.path.join(
-            OBSIDIAN_FILMS_FOLDER,
-            filename
-        )
-
-        try:
-            with open(file_path, "r", encoding="utf-8") as file:
-                note_content = file.read()
-
-            metadata, _ = parse_frontmatter(note_content)
-
-            existing_title = metadata.get("title")
-
-            if normalise(existing_title) == target_title:
-                return filename
-
-        except (ValueError, yaml.YAMLError):
-            # Ignore files that do not contain valid film frontmatter.
-            continue
-
-    return None
-
 def create_film_note(filename, metadata):
     """Create a new Obsidian film note using the supplied metadata."""
 
