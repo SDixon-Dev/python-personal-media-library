@@ -1,3 +1,5 @@
+"""Tests for services/text_utils.py's two small string helpers."""
+
 from backend.services.text_utils import normalise_title, remove_duplicates
 
 

@@ -1,3 +1,9 @@
+"""Thin wrapper around TMDB's (The Movie Database) HTTP API - every function
+here is one API call, returning TMDB's raw JSON response with no
+interpretation. services/film_service.py is what turns these raw responses
+into a Film the app can save; this file just knows how to fetch the data.
+"""
+
 import json
 
 import httpx
@@ -19,7 +25,7 @@ def _parse_json(response: httpx.Response) -> dict:
 
     JSON is required to be UTF-8 (RFC 8259) and TMDB always sends it that
     way, but relying on auto-detected encoding is exactly what caused
-    mojibake (e.g. "Małgorzata" -> garbled) in the old requests-based
+    mojibake (e.g. "Małgorzata" -> garbled) in an earlier version of this
     client, whenever a response's charset wasn't guessed correctly. Decoding
     the raw bytes as UTF-8 ourselves removes that guesswork entirely.
     """
@@ -27,6 +33,8 @@ def _parse_json(response: httpx.Response) -> dict:
 
 
 async def search_movie(title: str) -> list[dict]:
+    """Powers the search-as-you-type dropdown - returns TMDB's raw list of
+    matching films for a typed title."""
     async with httpx.AsyncClient(timeout=10) as client:
         response = await client.get(f"{BASE_URL}/search/movie", headers=_headers(), params={"query": title})
         response.raise_for_status()
@@ -34,6 +42,9 @@ async def search_movie(title: str) -> list[dict]:
 
 
 async def get_movie_details(movie_id: int) -> dict:
+    """Core details for one film (title, year, overview, rating, genres,
+    which collection it belongs to, ...) - the main call behind both the
+    search preview and the "refresh from TMDB" flow."""
     async with httpx.AsyncClient(timeout=10) as client:
         response = await client.get(f"{BASE_URL}/movie/{movie_id}", headers=_headers())
         response.raise_for_status()
@@ -41,6 +52,8 @@ async def get_movie_details(movie_id: int) -> dict:
 
 
 async def get_movie_external_ids(movie_id: int) -> dict:
+    """Just the IMDb id for a film, used to cross-reference OMDb (see
+    omdb_client.py) for ratings TMDB doesn't have."""
     async with httpx.AsyncClient(timeout=10) as client:
         response = await client.get(f"{BASE_URL}/movie/{movie_id}/external_ids", headers=_headers())
         response.raise_for_status()
@@ -48,6 +61,7 @@ async def get_movie_external_ids(movie_id: int) -> dict:
 
 
 async def get_movie_credits(movie_id: int) -> dict:
+    """Cast and crew for a film."""
     async with httpx.AsyncClient(timeout=10) as client:
         response = await client.get(f"{BASE_URL}/movie/{movie_id}/credits", headers=_headers())
         response.raise_for_status()
@@ -55,6 +69,8 @@ async def get_movie_credits(movie_id: int) -> dict:
 
 
 async def get_movie_release_dates(movie_id: int) -> dict:
+    """Release info per country, including age certifications - used by
+    get_uk_certification() below to find the UK/BBFC rating specifically."""
     async with httpx.AsyncClient(timeout=10) as client:
         response = await client.get(f"{BASE_URL}/movie/{movie_id}/release_dates", headers=_headers())
         response.raise_for_status()
@@ -64,8 +80,10 @@ async def get_movie_release_dates(movie_id: int) -> dict:
 async def get_uk_certification(movie_id: int) -> str | None:
     """Return the most suitable UK BBFC classification for a movie.
 
-    Ported from src/tmdb_client.py: prefers theatrical release types (3, 2)
-    before falling back to physical (5), then any UK certification at all.
+    Prefers theatrical release types (3, 2) before falling back to physical
+    (5), then any UK certification at all - TMDB records several release
+    "types" per country (theatrical, digital, physical, ...) and they don't
+    always carry the same certification.
     """
     release_data = await get_movie_release_dates(movie_id)
 

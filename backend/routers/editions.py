@@ -1,3 +1,12 @@
+"""Endpoints for adding/editing/removing one edition (disc) on a film -
+everything under /api/films/{film_id}/editions/... Editions are always
+nested under their film in the URL since an edition never exists on its own.
+
+All the actual read/write logic is in services/film_service.py; this file
+just looks up the film/edition (returning a 404 if either doesn't exist)
+and converts the result to the API's EditionOut shape.
+"""
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
@@ -24,6 +33,9 @@ def _get_edition_or_404(film: Film, edition_id: int) -> Edition:
 
 
 def _to_out(edition: Edition) -> EditionOut:
+    """Same field-by-field mapping as serialize_editions() in
+    film_serializers.py, kept local here since this router only ever
+    converts one edition at a time (that one converts a whole film's list)."""
     return EditionOut(
         id=edition.id,
         format=edition.format,
@@ -43,6 +55,8 @@ def _to_out(edition: Edition) -> EditionOut:
 
 @router.post("", response_model=EditionCreateOut, status_code=201)
 def create_edition(film_id: int, payload: EditionIn, db: Session = Depends(get_db)) -> EditionCreateOut:
+    """Adds a new disc to a film - e.g. the user just bought the Blu-ray of a
+    film they already own on DVD."""
     film = _get_film_or_404(film_id, db)
     edition, is_duplicate = add_edition(db, film, payload)
 
@@ -53,6 +67,8 @@ def create_edition(film_id: int, payload: EditionIn, db: Session = Depends(get_d
 
 @router.patch("/{edition_id}", response_model=EditionOut)
 def patch_edition(film_id: int, edition_id: int, payload: EditionPatchIn, db: Session = Depends(get_db)) -> EditionOut:
+    """Edits one existing edition (e.g. filling in packaging details after
+    checking the physical disc)."""
     film = _get_film_or_404(film_id, db)
     edition = _get_edition_or_404(film, edition_id)
     return _to_out(update_edition(db, film, edition, payload))
@@ -60,6 +76,7 @@ def patch_edition(film_id: int, edition_id: int, payload: EditionPatchIn, db: Se
 
 @router.delete("/{edition_id}", status_code=204)
 def remove_edition(film_id: int, edition_id: int, db: Session = Depends(get_db)) -> Response:
+    """Removes one edition (e.g. it was a duplicate, or was entered by mistake)."""
     film = _get_film_or_404(film_id, db)
     edition = _get_edition_or_404(film, edition_id)
     delete_edition(db, film, edition)

@@ -1,3 +1,7 @@
+"""Tests for services/ratings.py's compute_combined_rating() - checks each
+source's scale conversion individually, plus the "average only what's
+present" behaviour."""
+
 from backend.services.ratings import compute_combined_rating
 
 

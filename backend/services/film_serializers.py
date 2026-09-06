@@ -1,17 +1,34 @@
+"""Converts a Film database object into the API response shapes defined in
+schemas.py. Routers call these (see routers/films.py) instead of building
+FilmSummary/FilmDetail by hand, so the "how do I turn a Film row into JSON"
+logic lives in exactly one place.
+
+Read top to bottom: small helpers first, then the two functions that use
+them - to_summary() for the poster-grid view, to_detail() for the full
+detail panel.
+"""
+
 from backend.models import Film
 from backend.schemas import CastMemberOut, CutOut, EditionOut, FilmDetail, FilmSummary
 from backend.models import CREW_ROLES
 
+# Which cut's BBFC rating to show as "the" rating on the poster grid, when a
+# film has several cuts with different certificates (e.g. an uncut Extended
+# Edition rated higher than the Theatrical release).
 _PRIMARY_CUT_NAME = "Theatrical Edition"
 
 
 def poster_url(film: Film) -> str | None:
+    """Turns a film's stored poster filename into the URL the frontend
+    fetches it from (served by routers/posters.py)."""
     if not film.poster_path:
         return None
     return f"/posters/{film.poster_path}"
 
 
 def primary_bbfc(film: Film) -> str | None:
+    """Picks one BBFC rating to represent the film as a whole: prefer the
+    Theatrical Edition's rating, falling back to any other cut that has one."""
     for cut in film.cuts:
         if cut.name == _PRIMARY_CUT_NAME and cut.bbfc:
             return cut.bbfc
@@ -24,10 +41,13 @@ def primary_bbfc(film: Film) -> str | None:
 
 
 def owned_formats(film: Film) -> list[str]:
+    """Distinct disc formats owned (e.g. ["Blu-ray", "DVD"]), for the small
+    format badges shown on each poster tile."""
     return sorted({edition.format for edition in film.editions})
 
 
 def to_summary(film: Film) -> FilmSummary:
+    """The lightweight shape used for the poster grid (see FilmSummary in schemas.py)."""
     return FilmSummary(
         id=film.id,
         title=film.title,
@@ -43,6 +63,8 @@ def to_summary(film: Film) -> FilmSummary:
 
 
 def serialize_crew(film: Film) -> dict[str, list[str]]:
+    """Groups a film's crew members by role (director, writer, ...) into
+    `{role: [name, name, ...]}`, in billing order within each role."""
     grouped: dict[str, list[str]] = {role: [] for role in CREW_ROLES}
 
     for member in sorted(film.crew_members, key=lambda m: (m.role, m.sort_order)):
@@ -52,6 +74,9 @@ def serialize_crew(film: Film) -> dict[str, list[str]]:
 
 
 def serialize_editions(film: Film) -> list[EditionOut]:
+    """Converts every Edition row on the film into the API's EditionOut
+    shape, flattening each edition's linked cuts/sound/extras down to plain
+    string lists (the detail panel doesn't need the underlying row IDs)."""
     return [
         EditionOut(
             id=edition.id,
@@ -73,6 +98,8 @@ def serialize_editions(film: Film) -> list[EditionOut]:
 
 
 def to_detail(film: Film) -> FilmDetail:
+    """The full shape used for the detail panel (see FilmDetail in schemas.py) -
+    everything to_summary() has, plus cast/crew/cuts/editions."""
     return FilmDetail(
         id=film.id,
         title=film.title,

@@ -1,3 +1,9 @@
+"""The "Combined" rating shown on every film - a single function, called
+from film_service.py every time a film's ratings change (on create, on
+manual edit, and on refresh-from-TMDB), so the stored rating_combined
+column never drifts out of sync with its inputs."""
+
+
 def compute_combined_rating(
     *,
     rating_tmdb: float | None,

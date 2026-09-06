@@ -1,3 +1,7 @@
+"""Thin wrapper around the OMDb API - TMDB (see tmdb_client.py) doesn't
+provide IMDb or Rotten Tomatoes ratings directly, so this is queried
+separately (by IMDb id) purely to fill in those two rating fields."""
+
 import json
 
 import httpx
@@ -24,7 +28,9 @@ async def get_omdb_movie(imdb_id: str) -> dict:
 
 
 def extract_ratings(omdb_data: dict) -> dict:
-    """Extract IMDb and Rotten Tomatoes ratings from OMDb data. Ported as-is."""
+    """Pulls just the two ratings this app cares about out of OMDb's
+    response - IMDb's own score, plus whichever Rotten Tomatoes rating (if
+    any) OMDb has on file for the same film."""
     imdb_rating = omdb_data.get("imdbRating")
 
     if imdb_rating == "N/A":

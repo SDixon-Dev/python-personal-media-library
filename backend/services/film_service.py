@@ -1,3 +1,21 @@
+"""The core business logic of the app - every write to the database (and
+the TMDB-fetching that feeds it) goes through a function in this file.
+routers/films.py and routers/editions.py are thin by design: they just
+validate the HTTP request and call one of these functions.
+
+Sections below, in the order a film's lifecycle actually happens:
+  1. Shared error type + the undo/audit snapshot helper
+  2. Search & create   - previewing a TMDB result, then saving it as a new film
+  3. Editing           - changing a film's own fields (watched, notes, ratings)
+  4. Refreshing        - re-pulling a film's data from TMDB, preview-then-apply
+  5. Editions          - add/edit/delete one physical disc on a film
+  6. Deleting & watchlist - removing a film, or resolving a watchlist entry
+
+If you're adding a new kind of edit: look for the closest existing function
+below and copy its shape - almost all of them follow the same three steps:
+call save_snapshot() first, make the change, then db.commit() + db.refresh().
+"""
+
 import json
 
 import httpx
@@ -26,7 +44,29 @@ class FilmServiceError(ValueError):
     """Raised for business-rule failures (title mismatch, duplicate tmdb_id, etc.)."""
 
 
+def save_snapshot(db: Session, film: Film, action: str) -> None:
+    """Backup/undo safety net: snapshot the film's full state before a
+    destructive write. Called at the start of almost every function in this
+    file that changes or deletes something, so every edit is recoverable
+    from the film_history table even though the UI has no "undo" button."""
+    snapshot = to_detail(film).model_dump()
+    db.add(
+        FilmHistory(
+            film_id=film.id,
+            tmdb_id=film.tmdb_id,
+            action=action,
+            snapshot_json=json.dumps(snapshot, default=str),
+        )
+    )
+
+
+# --- 1. Search & create: TMDB search result -> saved film -------------------
+
+
 def _parse_credits(credits: dict) -> tuple[list[CastMemberOut], dict[str, list[str]]]:
+    """Splits TMDB's flat cast/crew list into the shapes this app stores:
+    the top 10 billed actors, plus crew grouped by job into the app's own
+    role buckets (director, writer, ...) - see CREW_ROLES in models.py."""
     cast = [
         CastMemberOut(actor=person.get("name", "Unknown"), character=person.get("character"))
         for person in credits.get("cast", [])[:10]
@@ -67,6 +107,10 @@ def _parse_credits(credits: dict) -> tuple[list[CastMemberOut], dict[str, list[s
 
 
 async def _fetch_omdb_ratings(imdb_id: str | None) -> tuple[float | None, int | None]:
+    """Looks up IMDb/Rotten Tomatoes ratings for a film via OMDb. Returns
+    (None, None) - rather than raising - if there's no IMDb id yet, or if
+    OMDb itself fails or has no match, so a rating source being unavailable
+    never blocks saving or refreshing a film."""
     if not imdb_id:
         return None, None
 
@@ -81,16 +125,24 @@ async def _fetch_omdb_ratings(imdb_id: str | None) -> tuple[float | None, int | 
 
 
 def _extract_year(details: dict) -> int | None:
+    """Pulls just the year out of TMDB's full "YYYY-MM-DD" release_date string."""
     release_date = details.get("release_date")
     return int(release_date[:4]) if release_date else None
 
 
 def _extract_collection_name(details: dict) -> str | None:
+    """TMDB nests the franchise/collection info under `belongs_to_collection`
+    (e.g. {"name": "Alien Collection", ...}) - this just pulls the name out,
+    or None if the film isn't part of any TMDB collection."""
     collection = details.get("belongs_to_collection")
     return collection.get("name") if collection else None
 
 
 async def build_search_preview(db: Session, tmdb_id: int) -> FilmPreview:
+    """Fetches everything needed to show the "preview" overlay for a TMDB
+    search result: film details, cast/crew, BBFC rating, and IMDb/Rotten
+    Tomatoes ratings, all in one call. Nothing is saved yet - see create_film()
+    below for that."""
     details = await tmdb_client.get_movie_details(tmdb_id)
     external_ids = await tmdb_client.get_movie_external_ids(tmdb_id)
     credits = await tmdb_client.get_movie_credits(tmdb_id)
@@ -132,6 +184,11 @@ async def build_search_preview(db: Session, tmdb_id: int) -> FilmPreview:
 
 
 def _apply_edition_input(film: Film, edition_in: EditionIn, cuts_by_name: dict[str, Cut]) -> Edition:
+    """Builds one new Edition row (plus any cuts/sound/extras it brings with
+    it) and attaches it to `film`. Shared by create_film() (adding editions
+    to a brand-new film) and add_edition() (adding one to an existing film) -
+    `cuts_by_name` lets both callers reuse cuts that already exist on the
+    film instead of creating duplicates."""
     edition = Edition(
         format=edition_in.format,
         edition_name=edition_in.edition_name or "Standard Edition",
@@ -171,7 +228,10 @@ def _apply_edition_input(film: Film, edition_in: EditionIn, cuts_by_name: dict[s
 
 
 def editions_match(edition: Edition, *, format: str, edition_name: str, cut_names: set[str], location: str | None) -> bool:
-    """Port of the CLI's editions_match(): same format + edition_name + cut set + location."""
+    """Two editions "match" (are probably the same physical disc entered
+    twice) if they share format + edition name + the same set of cuts +
+    the same shelf location. Used by add_edition() below to warn about
+    likely-duplicate entries without blocking them outright."""
     existing_cut_names = {link.cut.name for link in edition.cut_links}
     return (
         edition.format == format
@@ -182,6 +242,9 @@ def editions_match(edition: Edition, *, format: str, edition_name: str, cut_name
 
 
 async def create_film(db: Session, payload: FilmCreateIn) -> Film:
+    """Saves a brand-new film - either into the collection or onto the
+    watchlist (payload.is_watchlist decides which). Raises FilmServiceError
+    if this TMDB id is already saved, rather than creating a duplicate."""
     existing = db.query(Film).filter(Film.tmdb_id == payload.tmdb_id).one_or_none()
     if existing:
         raise FilmServiceError(f"'{existing.title}' is already in the collection (id={existing.id}).")
@@ -236,20 +299,13 @@ async def create_film(db: Session, payload: FilmCreateIn) -> Film:
     return film
 
 
-def save_snapshot(db: Session, film: Film, action: str) -> None:
-    """Backup/undo safety net: snapshot the film's full state before a destructive write."""
-    snapshot = to_detail(film).model_dump()
-    db.add(
-        FilmHistory(
-            film_id=film.id,
-            tmdb_id=film.tmdb_id,
-            action=action,
-            snapshot_json=json.dumps(snapshot, default=str),
-        )
-    )
+# --- 2. Editing: changing an existing film's own fields ---------------------
 
 
 def apply_patch(db: Session, film: Film, patch: FilmPatchIn) -> Film:
+    """Applies a partial edit from the detail panel (watched toggle, notes,
+    personal rating, Letterboxd rating, date added). Recomputes the combined
+    rating afterwards if a rating field actually changed."""
     save_snapshot(db, film, action="update")
 
     # exclude_unset distinguishes "field omitted" (leave alone) from "field
@@ -286,6 +342,14 @@ def apply_patch(db: Session, film: Film, patch: FilmPatchIn) -> Film:
     db.commit()
     db.refresh(film)
     return film
+
+
+# --- 3. Refreshing from TMDB: preview-then-apply -----------------------------
+# Two functions working as a pair: build_refresh_preview() is read-only (just
+# shows what WOULD change), apply_refresh() calls it internally and then
+# actually writes the result. Kept as two steps so the frontend can show the
+# user a preview before committing to overwrite anything (see routers/films.py's
+# /refresh/preview and /refresh/confirm routes).
 
 
 async def build_refresh_preview(film: Film) -> tuple[FilmDetail, str | None, str | None]:
@@ -371,6 +435,10 @@ async def build_refresh_preview(film: Film) -> tuple[FilmDetail, str | None, str
 
 
 async def apply_refresh(db: Session, film: Film) -> Film:
+    """Actually writes the preview built above. Only ever touches
+    TMDB-sourced fields (title, year, ratings, genres, cast, crew, cuts'
+    BBFC rating, poster) - notes, personal rating, watched status, and
+    editions are never modified by a refresh."""
     preview, fresh_poster_path, fresh_collection_name = await build_refresh_preview(film)
 
     save_snapshot(db, film, action="update")
@@ -420,6 +488,9 @@ async def apply_refresh(db: Session, film: Film) -> Film:
     return film
 
 
+# --- 4. Editions: add/edit/delete one physical disc --------------------------
+
+
 def add_edition(db: Session, film: Film, edition_in: EditionIn) -> tuple[Edition, bool]:
     """Returns (edition, was_duplicate) - a duplicate is still added, just flagged."""
     cuts_by_name = {cut.name: cut for cut in film.cuts}
@@ -443,6 +514,10 @@ def add_edition(db: Session, film: Film, edition_in: EditionIn) -> tuple[Edition
 
 
 def update_edition(db: Session, film: Film, edition: Edition, patch: EditionPatchIn) -> Edition:
+    """Applies a partial edit to one edition - any of its plain fields
+    (format, packaging, region, ...), plus optionally replacing its cuts,
+    sound, or extras lists wholesale. See EditionPatchIn's docstring in
+    schemas.py for the "only sent fields change" rule this follows."""
     save_snapshot(db, film, action="update")
 
     # exclude_unset distinguishes "field omitted" (leave alone) from "field
@@ -496,12 +571,19 @@ def update_edition(db: Session, film: Film, edition: Edition, patch: EditionPatc
 
 
 def delete_edition(db: Session, film: Film, edition: Edition) -> None:
+    """Removes one edition from a film (e.g. it was a duplicate entry)."""
     save_snapshot(db, film, action="update")
     db.delete(edition)
     db.commit()
 
 
+# --- 5. Deleting a film & resolving a watchlist entry ------------------------
+
+
 def delete_film(db: Session, film: Film) -> None:
+    """Deletes a film entirely (cascades to its genres/cast/crew/cuts/editions -
+    see the relationship definitions in models.py). A snapshot is saved first,
+    so the data isn't truly gone even without an "undo" button in the UI."""
     save_snapshot(db, film, action="delete")
     db.delete(film)
     db.commit()
