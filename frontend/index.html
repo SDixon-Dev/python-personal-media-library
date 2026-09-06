@@ -1,4 +1,13 @@
 <!doctype html>
+<!--
+  Dixon Media Library - the entire app is this one HTML page. There's no
+  client-side router or multiple pages: everything (browsing, filtering,
+  the detail panel, adding a film) happens by JavaScript rewriting pieces of
+  this same page's content. Most of what you see below is either a static
+  shell (the header, the filter bar's fieldsets) or an empty container that
+  one of the scripts at the bottom fills in at runtime - see the comment
+  above each script tag for which file owns which part of the page.
+-->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -8,77 +17,166 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/styles.css">
+  <!-- manifest.json + the icons it points at make the page installable as a PWA (see sw-register.js below) -->
+  <link rel="manifest" href="/static/manifest.json">
+  <meta name="theme-color" content="#0a0a0d">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 </head>
 <body>
+  <!-- Page title + the "add a new film" search box. Its live results
+       dropdown (#search-dropdown) starts empty and hidden - search.js fills
+       it in as the user types. -->
   <header class="app-header">
     <h1>Dixon Media Library</h1>
 
     <form id="search-form" class="search-form" autocomplete="off">
       <input type="search" id="search-input" placeholder="Search TMDB to add a film…" aria-label="Search TMDB to add a film">
       <button type="submit">Search</button>
+      <div class="search-results-dropdown search-results" id="search-dropdown" hidden></div>
     </form>
   </header>
 
+  <!-- Collection vs Wishlist - catalogue.js listens for clicks here and
+       re-fetches the grid below for whichever is selected. -->
   <nav class="view-toggle" id="view-buttons">
     <button type="button" class="active" data-value="">Collection</button>
-    <button type="button" data-value="watchlist">Watchlist</button>
+    <button type="button" data-value="watchlist">Wishlist</button>
   </nav>
 
-  <div class="library-search">
-    <input type="search" id="library-search-input" placeholder="Search your library…" aria-label="Search your library" autocomplete="off">
-  </div>
-
+  <!-- The filter bar: one <fieldset> per filter, all built the same way -
+       a toggle button showing the current selection, plus a hidden panel of
+       options (some hardcoded here, some like Aspect Ratio/BBFC filled in
+       by catalogue.js from whatever values actually exist in the collection).
+       See catalogue.js's createSingleSelectDropdown() for how these are
+       wired up, and styles.css's ".filter-bar" comment for the layout. -->
   <section class="filter-bar">
-    <fieldset class="filter-group-box" id="watched-group">
-      <legend>Watched</legend>
-      <div class="filter-group" id="watched-buttons">
-        <button type="button" class="active" data-value="">All</button>
-        <button type="button" data-value="true">Watched</button>
-        <button type="button" data-value="false">Unwatched</button>
-      </div>
-    </fieldset>
-
-    <fieldset class="filter-group-box" id="format-group">
-      <legend>Format</legend>
-      <div class="filter-group" id="format-buttons">
-        <button type="button" class="active" data-value="">Any</button>
-        <button type="button" data-value="Blu-ray">Blu-ray</button>
-        <button type="button" data-value="DVD">DVD</button>
-        <button type="button" data-value="both">Blu-ray &amp; DVD</button>
-      </div>
-    </fieldset>
-
-    <div class="filter-group-box select-group">
-      <div class="multiselect" id="genre-multiselect">
-        <span class="multiselect-label">Genre</span>
+    <div class="filter-row" id="filters-row">
+      <!-- Genre is the one multi-select filter (pick several at once) -
+           everything else here is single-select. -->
+      <fieldset class="multiselect" id="genre-multiselect">
+        <legend class="multiselect-label">Genre</legend>
         <button type="button" class="multiselect-toggle" id="genre-toggle">All</button>
         <div class="multiselect-panel" id="genre-panel" hidden></div>
-      </div>
-      <label>BBFC
-        <select id="bbfc-select" aria-label="Filter by BBFC rating">
-          <option value="">All</option>
-        </select>
-      </label>
-      <label>Sort
-        <select id="sort-select" aria-label="Sort by">
-          <option value="title">Title (A–Z)</option>
-          <option value="rating_combined">Highest Rated</option>
-          <option value="rating_user">My Rating</option>
-          <option value="year_desc">Newest First</option>
-          <option value="year_asc">Oldest First</option>
-        </select>
-      </label>
+      </fieldset>
+
+      <fieldset class="multiselect" id="format-dropdown">
+        <legend class="multiselect-label">Format</legend>
+        <button type="button" class="multiselect-toggle" id="format-toggle">Any</button>
+        <div class="multiselect-panel" id="format-panel" hidden>
+          <button type="button" class="multiselect-option active" data-value="">Any</button>
+          <button type="button" class="multiselect-option" data-value="Blu-ray">Blu-ray</button>
+          <button type="button" class="multiselect-option" data-value="DVD">DVD</button>
+          <button type="button" class="multiselect-option" data-value="both">Blu-ray &amp; DVD</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="multiselect" id="three-d-dropdown">
+        <legend class="multiselect-label">3D</legend>
+        <button type="button" class="multiselect-toggle" id="three-d-toggle">All</button>
+        <div class="multiselect-panel" id="three-d-panel" hidden>
+          <button type="button" class="multiselect-option active" data-value="">All</button>
+          <button type="button" class="multiselect-option" data-value="true">3D Only</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="multiselect" id="watched-dropdown">
+        <legend class="multiselect-label">Watched</legend>
+        <button type="button" class="multiselect-toggle" id="watched-toggle">All</button>
+        <div class="multiselect-panel" id="watched-panel" hidden>
+          <button type="button" class="multiselect-option active" data-value="">All</button>
+          <button type="button" class="multiselect-option" data-value="true">Watched</button>
+          <button type="button" class="multiselect-option" data-value="false">Unwatched</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="multiselect" id="sound-dropdown">
+        <legend class="multiselect-label">Sound</legend>
+        <button type="button" class="multiselect-toggle" id="sound-toggle">Any</button>
+        <div class="multiselect-panel" id="sound-panel" hidden>
+          <button type="button" class="multiselect-option active" data-value="">Any</button>
+          <button type="button" class="multiselect-option" data-value="Dolby Atmos">Dolby Atmos</button>
+          <button type="button" class="multiselect-option" data-value="DTS-HD Master Audio">DTS-HD Master Audio</button>
+          <button type="button" class="multiselect-option" data-value="Dolby Digital">Dolby Digital</button>
+          <button type="button" class="multiselect-option" data-value="Dolby TrueHD">Dolby TrueHD</button>
+          <button type="button" class="multiselect-option" data-value="PCM/LPCM">PCM/LPCM</button>
+        </div>
+      </fieldset>
+
+      <!-- Aspect Ratio and BBFC's option panels start empty - catalogue.js's
+           refreshFilterOptions() fills them in from GET /api/films/filters,
+           since (unlike Format/Sound/Runtime above) the set of values that
+           actually exist depends on what's in the collection. -->
+      <fieldset class="multiselect" id="aspect-ratio-dropdown">
+        <legend class="multiselect-label">Aspect Ratio</legend>
+        <button type="button" class="multiselect-toggle" id="aspect-ratio-toggle">All</button>
+        <div class="multiselect-panel" id="aspect-ratio-panel" hidden></div>
+      </fieldset>
+
+      <fieldset class="multiselect" id="bbfc-dropdown">
+        <legend class="multiselect-label">BBFC</legend>
+        <button type="button" class="multiselect-toggle" id="bbfc-toggle">All</button>
+        <div class="multiselect-panel" id="bbfc-panel" hidden></div>
+      </fieldset>
+
+      <fieldset class="multiselect" id="runtime-dropdown">
+        <legend class="multiselect-label">Runtime</legend>
+        <button type="button" class="multiselect-toggle" id="runtime-toggle">Any</button>
+        <div class="multiselect-panel" id="runtime-panel" hidden>
+          <button type="button" class="multiselect-option active" data-value="">Any</button>
+          <button type="button" class="multiselect-option" data-value="under_1h30">Under 1h30</button>
+          <button type="button" class="multiselect-option" data-value="1h30_2h">1h30&ndash;2h</button>
+          <button type="button" class="multiselect-option" data-value="2h_2h30">2h&ndash;2h30</button>
+          <button type="button" class="multiselect-option" data-value="over_2h30">Over 2h30</button>
+        </div>
+      </fieldset>
+
+      <!-- Not really a "filter" (it doesn't narrow results, just reorders
+           them), but built from the same dropdown-tile component for a
+           consistent look. -->
+      <fieldset class="multiselect" id="sort-dropdown">
+        <legend class="multiselect-label">Sort</legend>
+        <button type="button" class="multiselect-toggle" id="sort-toggle">Title</button>
+        <div class="multiselect-panel" id="sort-panel" hidden>
+          <button type="button" class="multiselect-option active" data-value="title">Title</button>
+          <button type="button" class="multiselect-option" data-value="rating_combined">Highest Rated</button>
+          <button type="button" class="multiselect-option" data-value="rating_user">My Rating</button>
+          <button type="button" class="multiselect-option" data-value="year_desc">Newest</button>
+          <button type="button" class="multiselect-option" data-value="year_asc">Oldest</button>
+        </div>
+      </fieldset>
+
+      <!-- Director is a type-ahead text box, not a button dropdown - typing
+           filters the suggestion list in #director-panel (see
+           renderDirectorPanel() in catalogue.js), since a plain list of
+           200+ names would be slow to scroll through. -->
+      <fieldset class="multiselect" id="director-combobox">
+        <legend class="multiselect-label">Director</legend>
+        <input type="text" id="director-input" class="combobox-input" placeholder="All" autocomplete="off" aria-label="Filter by director">
+        <div class="multiselect-panel" id="director-panel" hidden></div>
+      </fieldset>
     </div>
   </section>
 
+  <!-- Result count + the "search your library" box + removable filter
+       chips + Clear Filters - all filled in / toggled by catalogue.js. -->
   <div id="filters-summary" class="filters-summary">
     <span id="result-count" class="result-count"></span>
+    <div class="library-search">
+      <input type="search" id="library-search-input" placeholder="Search your library…" aria-label="Search your library" autocomplete="off">
+    </div>
     <div id="active-filters" class="active-filters"></div>
     <button type="button" id="clear-filters" class="clear-filters" hidden>Clear filters</button>
   </div>
 
+  <!-- The poster grid - starts empty, filled in by catalogue.js's
+       renderGrid() every time the filters/sort/search change. -->
   <main id="grid" class="grid" aria-live="polite"></main>
 
+  <!-- Two near-identical overlays, each hidden until needed: one for the
+       existing film detail panel (detail.js), one for the TMDB add-film
+       preview (search.js). They're kept separate rather than shared since
+       they can (rarely) both make sense to open independently, and it
+       keeps each script's DOM ownership simple. -->
   <div id="detail-overlay" class="overlay" hidden>
     <div id="detail-panel" class="detail-panel"></div>
   </div>
@@ -87,7 +185,16 @@
     <div id="search-panel" class="detail-panel"></div>
   </div>
 
+  <!-- catalogue.js: the filter bar + poster grid (this page's main view).
+       search.js: the header search box + TMDB preview overlay.
+       sw-register.js: registers the no-op service worker, purely so the
+       browser will offer to install this as a PWA - see sw.js's own
+       comment for why it deliberately does nothing else.
+       (detail.js has no <script> tag of its own - catalogue.js imports its
+       openDetail() function directly, since ES module imports don't need a
+       separate <script> tag per file.) -->
   <script type="module" src="/static/js/catalogue.js"></script>
   <script type="module" src="/static/js/search.js"></script>
+  <script type="module" src="/static/js/sw-register.js"></script>
 </body>
 </html>

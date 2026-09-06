@@ -1,6 +1,24 @@
+// The film detail overlay - opened by clicking a poster tile in the browse
+// grid (catalogue.js calls openDetail(id)). Everything about viewing and
+// editing ONE existing film lives in this file: read-only view, the
+// several small "edit this one thing" screens (details, refresh-from-TMDB,
+// delete), and managing that film's editions.
+//
+// There's no framework here, so the pattern is simple but worth naming: one
+// module-level `currentFilm` variable holds the film currently shown, and
+// each "screen" is a function that replaces the whole panel's innerHTML
+// with a fresh block of HTML for that screen, then wires up event listeners
+// on the elements it just created. Changing something re-fetches or
+// locally updates `currentFilm` and calls renderView() again to redraw -
+// there's no partial/incremental update, the whole panel just re-renders.
+//
+// Only openDetail() and closeDetail() at the bottom are used by other
+// files; everything above them is private to this module.
+
 import { getFilm } from './api.js';
 import { escapeHtml } from './dom.js';
 import { createEditionFieldset } from './editions.js';
+import { RATING_ICONS } from './rating-icons.js';
 
 const BASE = '/api';
 
@@ -19,9 +37,14 @@ const CREW_LABELS = {
   miscellaneous: 'Other Crew',
 };
 
+// The film currently shown in the overlay, or null when it's closed. Every
+// render function below reads from this instead of being passed the film
+// directly, since several actions (edit, refresh, delete an edition) need
+// to re-render after changing it.
 let currentFilm = null;
 
-// --- API calls ---
+// --- API calls: this file's own fetch() wrappers for film/edition/watchlist
+// endpoints (see api.js for the handful of calls shared with other files) ---
 
 async function patchFilm(id, body) {
   const response = await fetch(`${BASE}/films/${id}`, {
@@ -103,16 +126,18 @@ function notifyCollectionChanged() {
   window.dispatchEvent(new CustomEvent('film-collection-changed'));
 }
 
-// --- Read-mode rendering helpers ---
+// --- Read-mode rendering helpers: small functions that each turn one piece
+// of film data into an HTML string, used by renderView() below to build the
+// main read-only panel. ---
 
 function renderRatings(film) {
   const parts = [
     film.rating_combined !== null ? `<span class="rating-pill">Combined ${film.rating_combined.toFixed(1)}</span>` : '',
     film.rating_user !== null ? `<span class="rating-pill">My Rating ${film.rating_user.toFixed(1)}</span>` : '',
-    film.rating_imdb !== null ? `<span class="rating-pill">IMDb ${film.rating_imdb}</span>` : '',
-    film.rating_rotten_tomatoes !== null ? `<span class="rating-pill">RT ${film.rating_rotten_tomatoes}%</span>` : '',
-    film.rating_letterboxd !== null ? `<span class="rating-pill">Letterboxd ${film.rating_letterboxd}</span>` : '',
-    film.rating_tmdb !== null ? `<span class="rating-pill">TMDB ${film.rating_tmdb}</span>` : '',
+    film.rating_imdb !== null ? `<span class="rating-pill">${RATING_ICONS.imdb}${film.rating_imdb}</span>` : '',
+    film.rating_rotten_tomatoes !== null ? `<span class="rating-pill">${RATING_ICONS.rotten_tomatoes}${film.rating_rotten_tomatoes}%</span>` : '',
+    film.rating_letterboxd !== null ? `<span class="rating-pill">${RATING_ICONS.letterboxd}${film.rating_letterboxd}</span>` : '',
+    film.rating_tmdb !== null ? `<span class="rating-pill">${RATING_ICONS.tmdb}${film.rating_tmdb}</span>` : '',
   ].join('');
 
   return parts ? `<div class="ratings">${parts}</div>` : '';
@@ -195,7 +220,7 @@ function renderEditionsReadOnly(editions) {
     .join('');
 }
 
-// --- View mode ---
+// --- View mode: the main read-only screen shown when a film is opened ---
 
 function renderView() {
   const film = currentFilm;
@@ -205,7 +230,7 @@ function renderView() {
   const watchlistBanner = film.is_watchlist
     ? `
       <div class="watchlist-banner">
-        <span>On your watchlist - not yet in the collection</span>
+        <span>On your wishlist - not yet in the collection</span>
         <div class="detail-toolbar">
           <button type="button" id="watchlist-seen-btn" class="watchlist-action-btn">I've Seen It</button>
           <button type="button" id="watchlist-bought-btn" class="watchlist-action-btn">I've Bought It</button>
@@ -230,7 +255,9 @@ function renderView() {
   panel.innerHTML = `
     <button id="detail-close" type="button" class="detail-close" aria-label="Close">&times;</button>
     <div class="detail-body">
-      <img class="detail-poster" src="${posterSrc}" alt="${escapeHtml(film.title)}">
+      <div class="detail-poster-frame">
+        <img class="detail-poster" src="${posterSrc}" alt="${escapeHtml(film.title)}">
+      </div>
       <div class="detail-info">
         <h2>${escapeHtml(film.title)}${yearSuffix}</h2>
         ${film.genres.length ? `<p class="muted">${film.genres.map(escapeHtml).join(', ')}</p>` : ''}
@@ -322,7 +349,7 @@ async function handleWatchlistSeen() {
     // it is not added to the collection.
     await watchlistActionApi(currentFilm.id, 'mark-seen');
     notifyCollectionChanged();
-    panel.innerHTML = `<div class="deleted-message"><p>✓ "${escapeHtml(title)}" removed from watchlist</p></div>`;
+    panel.innerHTML = `<div class="deleted-message"><p>✓ "${escapeHtml(title)}" removed from wishlist</p></div>`;
     setTimeout(closeDetail, 1400);
   } catch (error) {
     showActionError(error.message);
@@ -334,7 +361,8 @@ function showActionError(message) {
   if (el) el.textContent = message;
 }
 
-// --- Edit mode (watched, notes, my rating, letterboxd, date added) ---
+// --- Edit mode: a form for the film's own editable fields (this is NOT for
+// editions - see "Edition management" further down for those) ---
 
 function renderEditForm() {
   const film = currentFilm;
@@ -500,7 +528,11 @@ function showDeletedMessage(title) {
   setTimeout(closeDetail, 1400);
 }
 
-// --- Edition management ---
+// --- Edition management: add/edit/delete one physical disc. Each of these
+// swaps just that one edition's card (or the "+ Add Edition" button) for a
+// form, rather than re-rendering the whole panel like the screens above -
+// editing one edition shouldn't scroll the user back to the top of a long
+// detail panel. ---
 
 function showAddEditionForm() {
   const container = document.getElementById('add-edition-form');
@@ -617,7 +649,7 @@ function handleDeleteEdition(editionId) {
   });
 }
 
-// --- Entry points ---
+// --- Entry points: the only two things other files call on this module ---
 
 export async function openDetail(id) {
   overlay.hidden = false;

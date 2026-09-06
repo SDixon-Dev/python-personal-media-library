@@ -1,69 +1,239 @@
+// The browse page: the filter bar at the top and the poster grid below it.
+// This is the file loaded on every page view (index.html's main script),
+// and everything in it revolves around one idea:
+//
+//   `state` (below) holds every current filter/sort/search value. Any time
+//   the user changes one, we update `state`, then call refresh() to re-fetch
+//   matching films from the backend and redraw the grid. There's no
+//   framework keeping the UI "in sync" with `state` automatically - each
+//   filter's own click handler is responsible for both updating `state` and
+//   triggering a re-render, which is what onFiltersChanged() bundles
+//   together for most filters (see below).
+//
+// Reading order in this file:
+//   1. `state` + its DOM references
+//   2. The reusable dropdown-tile component every filter (except Genre and
+//      Director) is built from
+//   3. Each filter's own wiring (view toggle, genre, director, ...)
+//   4. Active-filter chips (the removable "Format: Blu-ray" tags)
+//   5. Rendering the poster grid itself
+//   6. Talking to the backend (refresh, refreshFilterOptions) and startup
+
 import { listFilms, getFilters, markWatchlistSeen, markWatchlistBought } from './api.js';
 import { openDetail } from './detail.js';
 import { escapeHtml } from './dom.js';
 
+// The single source of truth for "what is currently being browsed" - every
+// value here maps directly to a query-string parameter the backend's
+// GET /api/films understands (see backend/services/film_queries.py).
 const state = {
   watched: null, // null | true | false
   format: null, // null | 'Blu-ray' | 'DVD' | 'both'
+  three_d: null, // null | true
   genres: [], // multi-select, OR'd together
   bbfc: '',
+  director: '',
+  aspect_ratio: '',
+  sound_category: null, // null | 'Dolby Atmos' | 'DTS-HD Master Audio' | 'Dolby Digital' | 'Dolby TrueHD' | 'PCM/LPCM'
+  runtime_bucket: null, // null | 'under_1h30' | '1h30_2h' | '2h_2h30' | 'over_2h30'
   sort: 'title',
   watchlist: false,
   q: '',
 };
 
+// BBFC ratings come back from the API alphabetically (12, 12A, 15, 18, PG,
+// U) - this reorders them into the sequence people actually expect.
+const BBFC_ORDER = ['U', 'PG', '12A', '12', '15', '18'];
+
+function sortBbfcRatings(ratings) {
+  return [...ratings].sort((a, b) => {
+    const ai = BBFC_ORDER.indexOf(a);
+    const bi = BBFC_ORDER.indexOf(b);
+    if (ai === -1 && bi === -1) return a.localeCompare(b);
+    if (ai === -1) return 1;
+    if (bi === -1) return -1;
+    return ai - bi;
+  });
+}
+
 const grid = document.getElementById('grid');
-const bbfcSelect = document.getElementById('bbfc-select');
-const sortSelect = document.getElementById('sort-select');
+const directorInput = document.getElementById('director-input');
+const directorPanel = document.getElementById('director-panel');
 const resultCount = document.getElementById('result-count');
 const activeFiltersBar = document.getElementById('active-filters');
 const clearFiltersButton = document.getElementById('clear-filters');
-const watchedGroup = document.getElementById('watched-group');
-const formatGroup = document.getElementById('format-group');
 const librarySearchInput = document.getElementById('library-search-input');
 
 const genreToggle = document.getElementById('genre-toggle');
 const genrePanel = document.getElementById('genre-panel');
 
+// Marks one button as the active/selected one within a group, by id prefix
+// (e.g. "view-buttons" selects all `#view-buttons button` elements). Used
+// directly by the Collection/Watchlist toggle further down; the dropdown
+// filters below have their own similar syncActiveOptions() instead, since
+// their options live in a hidden panel rather than always-visible buttons.
 function setActiveButton(groupId, button) {
   document.querySelectorAll(`#${groupId} button`).forEach((b) => b.classList.remove('active'));
   button.classList.add('active');
 }
 
-function selectDefaultButton(groupId) {
-  const defaultButton = document.querySelector(`#${groupId} button[data-value=""]`);
-  if (defaultButton) setActiveButton(groupId, defaultButton);
-}
+// --- Single-select dropdown tiles (Format/Watched/Sound/Runtime/Sort/BBFC/
+// Aspect Ratio): a toggle button showing the current selection, opening a
+// panel of options below it on click. Picking one sets state, updates the
+// toggle label, and closes the panel - unlike Genre's multi-select popover,
+// which stays open so several genres can be picked in a row. ---
 
-function wireButtonGroup(groupId, stateKey, parse) {
-  document.querySelectorAll(`#${groupId} button`).forEach((button) => {
-    button.addEventListener('click', () => {
-      // Clicking an already-active (non-default) button again deselects it,
-      // reverting to the group's default ("All"/"Any") rather than staying stuck.
-      if (button.classList.contains('active') && button.dataset.value !== '') {
-        clearFilter(stateKey);
-        return;
-      }
+function createSingleSelectDropdown({
+  containerId,
+  toggleId,
+  panelId,
+  stateKey,
+  parse = (v) => (v === '' ? null : v),
+  serialize = (v) => (v === null || v === undefined ? '' : String(v)),
+  labelFor,
+  defaultLabel,
+  onSelect,
+}) {
+  const toggle = document.getElementById(toggleId);
+  const panel = document.getElementById(panelId);
 
-      state[stateKey] = parse(button.dataset.value ?? '');
-      setActiveButton(groupId, button);
-      onFiltersChanged();
+  function updateToggleLabel() {
+    const raw = serialize(state[stateKey]);
+    toggle.textContent = raw !== '' ? (labelFor ? labelFor(state[stateKey]) : raw) : defaultLabel;
+  }
+
+  function syncActiveOptions() {
+    const raw = serialize(state[stateKey]);
+    panel.querySelectorAll('button').forEach((button) => {
+      button.classList.toggle('active', (button.dataset.value ?? '') === raw);
     });
+  }
+
+  panel.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+
+    state[stateKey] = parse(button.dataset.value ?? '');
+    updateToggleLabel();
+    syncActiveOptions();
+    panel.hidden = true;
+    (onSelect ?? onFiltersChanged)();
   });
+
+  toggle.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!panel.hidden && !event.target.closest(`#${containerId}`)) {
+      panel.hidden = true;
+    }
+  });
+
+  return { toggle, panel, updateToggleLabel, syncActiveOptions };
 }
 
-wireButtonGroup('watched-buttons', 'watched', (v) => (v === '' ? null : v === 'true'));
-wireButtonGroup('format-buttons', 'format', (v) => (v === '' ? null : v));
+// Human-readable labels for state values that aren't already display-ready
+// (e.g. state.format stores "both", but the toggle button should say
+// "Blu-ray & DVD"). Used by the labelFor option below and by the active
+// filter chips further down.
+const FORMAT_LABELS = { 'Blu-ray': 'Blu-ray', DVD: 'DVD', both: 'Blu-ray & DVD' };
+const RUNTIME_BUCKET_LABELS = {
+  under_1h30: 'Under 1h30',
+  '1h30_2h': '1h30–2h',
+  '2h_2h30': '2h–2h30',
+  over_2h30: 'Over 2h30',
+};
+const SORT_LABELS = {
+  title: 'Title',
+  rating_combined: 'Highest Rated',
+  rating_user: 'My Rating',
+  year_desc: 'Newest',
+  year_asc: 'Oldest',
+};
 
-bbfcSelect.addEventListener('change', () => {
-  state.bbfc = bbfcSelect.value;
-  onFiltersChanged();
+// One createSingleSelectDropdown() call per filter tile in the top bar
+// (except Genre and Director, which have their own bespoke popovers further
+// down). Each returned object is kept around so other code (clearFilter(),
+// the view-toggle switch, refreshFilterOptions()) can tell that dropdown to
+// redraw itself after `state` changes some other way.
+
+const formatDropdown = createSingleSelectDropdown({
+  containerId: 'format-dropdown', toggleId: 'format-toggle', panelId: 'format-panel',
+  stateKey: 'format', labelFor: (v) => FORMAT_LABELS[v] ?? v, defaultLabel: 'Any',
 });
 
-sortSelect.addEventListener('change', () => {
-  state.sort = sortSelect.value;
-  refresh();
+const threeDDropdown = createSingleSelectDropdown({
+  containerId: 'three-d-dropdown', toggleId: 'three-d-toggle', panelId: 'three-d-panel',
+  stateKey: 'three_d',
+  parse: (v) => (v === '' ? null : true),
+  serialize: (v) => (v ? 'true' : ''),
+  labelFor: () => '3D Only', defaultLabel: 'All',
 });
+
+const watchedDropdown = createSingleSelectDropdown({
+  containerId: 'watched-dropdown', toggleId: 'watched-toggle', panelId: 'watched-panel',
+  stateKey: 'watched',
+  parse: (v) => (v === '' ? null : v === 'true'),
+  serialize: (v) => (v === null ? '' : String(v)),
+  labelFor: (v) => (v ? 'Watched' : 'Unwatched'),
+  defaultLabel: 'All',
+});
+
+const soundDropdown = createSingleSelectDropdown({
+  containerId: 'sound-dropdown', toggleId: 'sound-toggle', panelId: 'sound-panel',
+  stateKey: 'sound_category', defaultLabel: 'Any',
+});
+
+const runtimeDropdown = createSingleSelectDropdown({
+  containerId: 'runtime-dropdown', toggleId: 'runtime-toggle', panelId: 'runtime-panel',
+  stateKey: 'runtime_bucket', labelFor: (v) => RUNTIME_BUCKET_LABELS[v] ?? v, defaultLabel: 'Any',
+});
+
+const bbfcDropdown = createSingleSelectDropdown({
+  containerId: 'bbfc-dropdown', toggleId: 'bbfc-toggle', panelId: 'bbfc-panel',
+  stateKey: 'bbfc', defaultLabel: 'All',
+});
+
+const aspectRatioDropdown = createSingleSelectDropdown({
+  containerId: 'aspect-ratio-dropdown', toggleId: 'aspect-ratio-toggle', panelId: 'aspect-ratio-panel',
+  stateKey: 'aspect_ratio', defaultLabel: 'All',
+});
+
+// Sort always has an active option (there's no "unsorted" state) and isn't
+// shown as a filter chip, so it refreshes the grid directly instead of
+// going through onFiltersChanged().
+createSingleSelectDropdown({
+  containerId: 'sort-dropdown', toggleId: 'sort-toggle', panelId: 'sort-panel',
+  stateKey: 'sort', labelFor: (v) => SORT_LABELS[v] ?? v, defaultLabel: 'Title',
+  onSelect: () => refresh(),
+});
+
+// BBFC and Aspect Ratio have DB-driven option lists (unlike the fixed
+// dropdowns above), so their panel buttons are (re)created whenever
+// refreshFilterOptions() runs. Each dropdown's panel click listener above
+// uses event delegation, so it keeps working across these rebuilds without
+// needing to re-wire each button.
+function renderDynamicOptions(panelId, values) {
+  const panel = document.getElementById(panelId);
+  panel.innerHTML = '';
+
+  const allButton = document.createElement('button');
+  allButton.type = 'button';
+  allButton.className = 'multiselect-option';
+  allButton.dataset.value = '';
+  allButton.textContent = 'All';
+  panel.append(allButton);
+
+  for (const value of values) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'multiselect-option';
+    button.dataset.value = value;
+    button.textContent = value;
+    panel.append(button);
+  }
+}
 
 // --- Live library search: filters the current view (Collection or
 // Watchlist) by title as you type. Debounced so fast typing doesn't fire a
@@ -88,13 +258,15 @@ document.querySelectorAll('#view-buttons button').forEach((button) => {
     setActiveButton('view-buttons', button);
     state.watchlist = button.dataset.value === 'watchlist';
 
-    watchedGroup.hidden = state.watchlist;
-    formatGroup.hidden = state.watchlist;
+    document.getElementById('watched-dropdown').hidden = state.watchlist;
+    document.getElementById('format-dropdown').hidden = state.watchlist;
 
     state.watched = null;
     state.format = null;
-    selectDefaultButton('watched-buttons');
-    selectDefaultButton('format-buttons');
+    watchedDropdown.updateToggleLabel();
+    watchedDropdown.syncActiveOptions();
+    formatDropdown.updateToggleLabel();
+    formatDropdown.syncActiveOptions();
 
     refreshFilterOptions();
     onFiltersChanged();
@@ -143,12 +315,75 @@ document.addEventListener('click', (event) => {
   }
 });
 
+// --- Director type-ahead combobox: a plain <select> with 200+ names is
+// slow to use, so this is a text input that filters the suggestion list as
+// you type (single-select - picking a suggestion sets the exact director
+// name the backend filter matches against). ---
+
+let availableDirectors = [];
+
+function renderDirectorPanel() {
+  const query = directorInput.value.trim().toLowerCase();
+  const matches = query
+    ? availableDirectors.filter((name) => name.toLowerCase().includes(query))
+    : availableDirectors;
+
+  directorPanel.innerHTML = '';
+
+  if (matches.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'multiselect-empty';
+    empty.textContent = 'No directors match';
+    directorPanel.append(empty);
+    return;
+  }
+
+  for (const name of matches) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'multiselect-option';
+    if (state.director === name) button.classList.add('active');
+    button.textContent = name;
+
+    button.addEventListener('click', () => {
+      state.director = name;
+      directorInput.value = name;
+      directorPanel.hidden = true;
+      onFiltersChanged();
+    });
+
+    directorPanel.append(button);
+  }
+}
+
+directorInput.addEventListener('input', () => {
+  renderDirectorPanel();
+  directorPanel.hidden = false;
+
+  // Only re-filter the grid when the box is cleared entirely - typing a
+  // partial name is just narrowing the suggestion list, not yet a selection,
+  // so it shouldn't refetch on every keystroke.
+  if (!directorInput.value.trim() && state.director) {
+    state.director = '';
+    onFiltersChanged();
+  }
+});
+
+directorInput.addEventListener('focus', () => {
+  renderDirectorPanel();
+  directorPanel.hidden = false;
+});
+
+document.addEventListener('click', (event) => {
+  if (!directorPanel.hidden && !event.target.closest('#director-combobox')) {
+    directorPanel.hidden = true;
+  }
+});
+
 // --- Active-filter chips: without this, it's easy to leave a filter (e.g.
 // BBFC 18) active from earlier browsing and be confused why a later search
 // returns almost nothing, since filters combine (AND) with no other
 // indication of what's currently applied. ---
-
-const FORMAT_LABELS = { 'Blu-ray': 'Blu-ray', DVD: 'DVD', both: 'Blu-ray & DVD' };
 
 function activeFilterChips() {
   const chips = [];
@@ -159,11 +394,26 @@ function activeFilterChips() {
   if (state.format !== null) {
     chips.push({ key: 'format', label: `Format: ${FORMAT_LABELS[state.format] ?? state.format}` });
   }
+  if (state.three_d !== null) {
+    chips.push({ key: 'three_d', label: '3D Only' });
+  }
   for (const genre of state.genres) {
     chips.push({ key: 'genre', value: genre, label: `Genre: ${genre}` });
   }
   if (state.bbfc) {
     chips.push({ key: 'bbfc', label: `BBFC: ${state.bbfc}` });
+  }
+  if (state.director) {
+    chips.push({ key: 'director', label: `Director: ${state.director}` });
+  }
+  if (state.aspect_ratio) {
+    chips.push({ key: 'aspect_ratio', label: `Aspect Ratio: ${state.aspect_ratio}` });
+  }
+  if (state.sound_category !== null) {
+    chips.push({ key: 'sound_category', label: `Sound: ${state.sound_category}` });
+  }
+  if (state.runtime_bucket !== null) {
+    chips.push({ key: 'runtime_bucket', label: `Runtime: ${RUNTIME_BUCKET_LABELS[state.runtime_bucket]}` });
   }
 
   return chips;
@@ -172,16 +422,38 @@ function activeFilterChips() {
 function clearFilter(key, value) {
   if (key === 'watched') {
     state.watched = null;
-    selectDefaultButton('watched-buttons');
+    watchedDropdown.updateToggleLabel();
+    watchedDropdown.syncActiveOptions();
   } else if (key === 'format') {
     state.format = null;
-    selectDefaultButton('format-buttons');
+    formatDropdown.updateToggleLabel();
+    formatDropdown.syncActiveOptions();
+  } else if (key === 'three_d') {
+    state.three_d = null;
+    threeDDropdown.updateToggleLabel();
+    threeDDropdown.syncActiveOptions();
   } else if (key === 'genre') {
     state.genres = state.genres.filter((g) => g !== value);
     renderGenreToggleLabel();
   } else if (key === 'bbfc') {
     state.bbfc = '';
-    bbfcSelect.value = '';
+    bbfcDropdown.updateToggleLabel();
+    bbfcDropdown.syncActiveOptions();
+  } else if (key === 'director') {
+    state.director = '';
+    directorInput.value = '';
+  } else if (key === 'aspect_ratio') {
+    state.aspect_ratio = '';
+    aspectRatioDropdown.updateToggleLabel();
+    aspectRatioDropdown.syncActiveOptions();
+  } else if (key === 'sound_category') {
+    state.sound_category = null;
+    soundDropdown.updateToggleLabel();
+    soundDropdown.syncActiveOptions();
+  } else if (key === 'runtime_bucket') {
+    state.runtime_bucket = null;
+    runtimeDropdown.updateToggleLabel();
+    runtimeDropdown.syncActiveOptions();
   }
 
   onFiltersChanged();
@@ -190,12 +462,20 @@ function clearFilter(key, value) {
 function clearAllFilters() {
   state.watched = null;
   state.format = null;
+  state.three_d = null;
   state.genres = [];
   state.bbfc = '';
-  selectDefaultButton('watched-buttons');
-  selectDefaultButton('format-buttons');
+  state.director = '';
+  state.aspect_ratio = '';
+  state.sound_category = null;
+  state.runtime_bucket = null;
+
+  for (const dropdown of [watchedDropdown, formatDropdown, threeDDropdown, soundDropdown, runtimeDropdown, bbfcDropdown, aspectRatioDropdown]) {
+    dropdown.updateToggleLabel();
+    dropdown.syncActiveOptions();
+  }
   renderGenreToggleLabel();
-  bbfcSelect.value = '';
+  directorInput.value = '';
   onFiltersChanged();
 }
 
@@ -223,6 +503,8 @@ function onFiltersChanged() {
   refresh();
 }
 
+// --- Rendering the poster grid itself ---
+
 function tileMeta(film) {
   const bits = [];
 
@@ -249,7 +531,7 @@ async function handleWatchlistAction(filmId, action) {
 
 function renderGrid(films) {
   grid.innerHTML = '';
-  const label = state.watchlist ? 'ON WATCHLIST' : films.length === 1 ? 'FILM' : 'FILMS';
+  const label = state.watchlist ? 'ON WISHLIST' : films.length === 1 ? 'FILM' : 'FILMS';
   resultCount.innerHTML = `<span class="count-number">${films.length}</span><span class="count-label">${label}</span>`;
 
   if (films.length === 0) {
@@ -258,7 +540,7 @@ function renderGrid(films) {
     if (state.q) {
       empty.textContent = `No films found for "${state.q}".`;
     } else if (state.watchlist) {
-      empty.textContent = 'Your watchlist is empty.';
+      empty.textContent = 'Your wishlist is empty.';
     } else {
       empty.textContent = 'No films match these filters.';
     }
@@ -341,6 +623,11 @@ function renderGrid(films) {
   grid.append(fragment);
 }
 
+// --- Talking to the backend ---
+
+// Re-fetches films matching the current `state` and redraws the grid. This
+// is the one function nearly every filter/sort/search action ends up
+// calling (either directly, or via onFiltersChanged() further up).
 async function refresh() {
   grid.setAttribute('aria-busy', 'true');
 
@@ -358,28 +645,11 @@ async function refresh() {
   }
 }
 
-function populateSelect(select, values) {
-  const previousValue = select.value;
-
-  // Keep only the first ("All") option, then repopulate - avoids
-  // accumulating duplicates when this is called again after the
-  // collection changes (a new genre/BBFC rating may now exist).
-  while (select.options.length > 1) {
-    select.remove(1);
-  }
-
-  for (const value of values) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = value;
-    select.append(option);
-  }
-
-  if (values.includes(previousValue)) {
-    select.value = previousValue;
-  }
-}
-
+// Re-fetches which values are actually available to filter by right now
+// (see GET /api/films/filters) and redraws every dropdown that depends on
+// it - called on startup, whenever Collection/Watchlist is switched, and
+// whenever a film is added/edited/deleted (a new genre or BBFC rating might
+// now exist, or an old one might no longer be present).
 async function refreshFilterOptions() {
   try {
     const filters = await getFilters(state.watchlist);
@@ -387,16 +657,43 @@ async function refreshFilterOptions() {
     state.genres = state.genres.filter((g) => availableGenres.includes(g));
     renderGenreToggleLabel();
     renderGenrePanel();
-    populateSelect(bbfcSelect, filters.bbfc_ratings);
+
+    // Prune a stale selection before rendering, so a rating/ratio that no
+    // longer exists in this view (e.g. after switching Collection/Watchlist)
+    // doesn't silently keep filtering with no option shown as selected.
+    if (state.bbfc && !filters.bbfc_ratings.includes(state.bbfc)) {
+      state.bbfc = '';
+    }
+    renderDynamicOptions('bbfc-panel', sortBbfcRatings(filters.bbfc_ratings));
+    bbfcDropdown.updateToggleLabel();
+    bbfcDropdown.syncActiveOptions();
+
+    if (state.aspect_ratio && !filters.aspect_ratios.includes(state.aspect_ratio)) {
+      state.aspect_ratio = '';
+    }
+    renderDynamicOptions('aspect-ratio-panel', filters.aspect_ratios);
+    aspectRatioDropdown.updateToggleLabel();
+    aspectRatioDropdown.syncActiveOptions();
+
+    availableDirectors = filters.directors;
+    if (state.director && !availableDirectors.includes(state.director)) {
+      state.director = '';
+      directorInput.value = '';
+    }
   } catch (error) {
     console.error('Failed to load filter options', error);
   }
 }
 
+// Fired by search.js/detail.js after any add/edit/delete, so the grid and
+// filter options that depend on the collection's contents both stay current
+// without this file needing to know exactly what changed.
 window.addEventListener('film-collection-changed', () => {
   refreshFilterOptions();
   refresh();
 });
+
+// --- Startup: load filter options, then the initial grid ---
 
 async function init() {
   await refreshFilterOptions();

@@ -1,3 +1,8 @@
+"""Tests for services/sort_title.py: article/number handling on a single
+title (compute_sort_title), franchise grouping and its manual exceptions
+(compute_grouping_sort_key), and the "just sort by title, no franchise
+grouping" fallback for standalone films."""
+
 from backend.services.sort_title import compute_grouping_sort_key, compute_sort_title
 
 
@@ -102,6 +107,65 @@ def test_standalone_film_falls_back_to_plain_title_grouping():
     # No collection at all -> behaves exactly like compute_sort_title did before.
     key = compute_grouping_sort_key("The Batman", None, 2022)
     assert key.split("\x1f")[0] == "Batman"
+
+
+def test_ungrouped_collection_falls_back_to_plain_title_grouping():
+    # "The Space Odyssey Series" doesn't share wording with "2001: A Space
+    # Odyssey" - grouping by it would strip the leading "2001" and move the
+    # film to the "S" section. It's opted out, so it should sort with other
+    # numbered titles instead.
+    key = compute_grouping_sort_key("2001: A Space Odyssey", "The Space Odyssey Series", 1968)
+    assert key.split("\x1f")[0] == "0000002001 : A Space Odyssey"
+
+
+def test_ungrouped_collection_is_matched_case_insensitively():
+    key = compute_grouping_sort_key("2001: A Space Odyssey", "THE SPACE ODYSSEY SERIES", 1968)
+    assert key.split("\x1f")[0] == "0000002001 : A Space Odyssey"
+
+
+def test_shared_universe_collection_does_not_cluster_its_films():
+    # "Man of Steel Collection" links every DC film sharing Superman, not a
+    # same-title sequel run - it's opted out, so each film sorts by its own
+    # title instead of clustering under "Man of Steel".
+    films = [
+        ("Batman v Superman: Dawn of Justice", "Man of Steel Collection", 2016),
+        ("Man of Steel", "Man of Steel Collection", 2013),
+    ]
+    ordered = sorted(films, key=lambda f: compute_grouping_sort_key(f[0], f[1], f[2]))
+    assert [f[0] for f in ordered] == [
+        "Batman v Superman: Dawn of Justice",
+        "Man of Steel",
+    ]
+
+
+def test_prometheus_collection_does_not_cluster_with_alien_collection():
+    # "Prometheus Collection" is TMDB's own separate collection from "Alien
+    # Collection" - it's opted out too, so Prometheus and Alien: Covenant
+    # each sort by their own title instead of clustering under "Prometheus".
+    films = [
+        ("Alien: Covenant", "Prometheus Collection", 2017),
+        ("Prometheus", "Prometheus Collection", 2012),
+    ]
+    ordered = sorted(films, key=lambda f: compute_grouping_sort_key(f[0], f[1], f[2]))
+    assert [f[0] for f in ordered] == [
+        "Alien: Covenant",
+        "Prometheus",
+    ]
+
+
+def test_james_bond_collection_does_not_cluster_its_films():
+    # "James Bond Collection" spans 25+ films across decades and actors -
+    # not a same-title sequel run - so it's opted out too, and each film
+    # sorts by its own title instead of clustering under "James Bond".
+    films = [
+        ("No Time to Die", "James Bond Collection", 2021),
+        ("Casino Royale", "James Bond Collection", 2006),
+    ]
+    ordered = sorted(films, key=lambda f: compute_grouping_sort_key(f[0], f[1], f[2]))
+    assert [f[0] for f in ordered] == [
+        "Casino Royale",
+        "No Time to Die",
+    ]
 
 
 def test_unrelated_titles_still_interleave_correctly_around_a_franchise():

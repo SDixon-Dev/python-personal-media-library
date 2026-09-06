@@ -104,6 +104,7 @@ data/                        Gitignored: the SQLite database and downloaded
 
 - Search TMDB by title, preview full metadata before saving, optionally add one or more physical editions (format, cuts, packaging, sound, region, etc.) in the same step
 - Add straight to the collection, or to the **watchlist** for films you want but don't yet own
+- **Scan packaging photos**: photograph the front and/or back of a disc case (from your phone, if running via `run_lan.bat`) and the app OCRs it locally (Tesseract, no cloud API) to prefill format, aspect ratio, sound, region, discs, publisher, extras, and cuts — reviewed and edited before saving, same as everything else in the edition form
 
 ### Editing
 
@@ -135,6 +136,8 @@ Python 3.11+.
 python -m pip install -e ".[dev]"
 ```
 
+For the disc-packaging photo scan, also install the [Tesseract OCR binary](https://github.com/UB-Mannheim/tesseract/wiki) (Windows build). If it's not on your PATH, set `TESSERACT_CMD` in `.env` to its install location.
+
 ### 2. Configure environment variables
 
 Copy `.env.example` to `.env` and fill in:
@@ -161,6 +164,24 @@ Then open **http://127.0.0.1:8000**. The SQLite database and poster folder are c
 ```bash
 python -m pytest backend/tests
 ```
+
+---
+
+## Installing as a PWA on your phone (one-time setup)
+
+The app can be installed on a phone as a standalone app (home-screen icon, no browser chrome), reachable over your home WiFi only - no port forwarding, no remote access. Chrome requires HTTPS for a real install, so this uses [mkcert](https://github.com/FiloSottile/mkcert) to create a locally-trusted certificate for your home network - free, no domain name, no third-party account.
+
+1. **Install mkcert** on the PC running the server (`choco install mkcert`, or download the `.exe` from mkcert's GitHub releases).
+2. **Run `mkcert -install`** once - this installs a local root CA into Windows' (and Chrome's) trust store.
+3. **Find your PC's LAN IP and hostname**: `ipconfig` for the IP, `hostname` for the name (its mDNS address is `<hostname>.local`).
+4. **Generate a cert** from the repo root, covering all the addresses you might use:
+   ```bash
+   mkcert -cert-file certs/dev-cert.pem -key-file certs/dev-key.pem <lan-ip> <hostname>.local localhost 127.0.0.1
+   ```
+   Including `<hostname>.local` means the cert keeps working even after your router reassigns the LAN IP.
+5. **Trust the CA on your phone**: copy the root CA (find its location with `mkcert -CAROOT`, the file is `rootCA.pem`) to your phone, then Android Settings → Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate. Confirm it's trusted for Wi-Fi/apps.
+6. **Run `run_lan.bat`** instead of `run.bat` - it binds the server to your LAN with HTTPS.
+7. On your phone, on the same WiFi, visit `https://<hostname>.local:8000` in Chrome. No security warning should appear. Use Chrome's install prompt (or ⋮ menu → "Install app"/"Add to Home Screen") to install it.
 
 ---
 
@@ -206,7 +227,7 @@ The rest of the application (API endpoints, database writes, the TMDB refresh/me
 
 - **Media playback** — the schema already reserves a `media_file_path` column; a range-request streaming endpoint (FastAPI/Starlette supports this natively) would let ripped video files be played directly from the app
 - **Packaging for distribution** — Dockerising the app so others could self-host it against their own library, in the spirit of Jellyfin/Plex/Sonarr
-- **Native/PWA wrapper** — installing the existing responsive frontend as a home-screen PWA on mobile, or wrapping it with Tauri/Electron for a desktop app icon
+- **Native wrapper** — wrapping the frontend with Tauri/Electron for a desktop app icon (the mobile side is done: installable as a PWA over local HTTPS, see above)
 - **Browse by franchise** — a dedicated collection/franchise view, now that TMDB collection membership is already captured
 - **Restore from history** — `film_history` already snapshots every destructive change; a UI to browse and restore from it would complete the undo story
 - **Automated API/integration tests** — extend the current unit-test coverage to the FastAPI routes and database layer

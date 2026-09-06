@@ -2,6 +2,9 @@
 # User-specific collection data, not source - and posters are large binaries.
 /data/
 
+# mkcert-generated local HTTPS certs - private key must never be committed.
+/certs/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
