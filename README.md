@@ -8,7 +8,7 @@ The project began as a terminal script that imported film metadata into an Obsid
 
 ## Overview
 
-The Dixon Media Library replaces a manually maintained spreadsheet — and later a Markdown-based Obsidian vault — with a proper database-backed application.
+The Dixon Media Library replaces a manually maintained spreadsheet, and later a Markdown-based Obsidian vault, with a proper database-backed application.
 
 Rather than manually entering information for every film, the app lets you search TMDB by title, pick the correct result, and automatically pulls in:
 
