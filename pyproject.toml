@@ -23,4 +23,8 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["backend*"]
+
+[tool.pytest.ini_options]
+testpaths = ["src/backend/tests"]

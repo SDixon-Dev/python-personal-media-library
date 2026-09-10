@@ -50,25 +50,26 @@ Collection-specific information is then tracked separately per physical copy: fo
 ## Project Structure
 
 ```
-backend/
-├── main.py                 FastAPI app: mounts routers, serves the frontend
-├── config.py                Typed settings loaded once from .env
-├── db.py                    SQLAlchemy engine/session setup
-├── models.py                ORM models (films, genres, cast, crew, cuts,
-│                             editions, film_history)
-├── schemas.py                Pydantic request/response models
-├── clients/                 Async TMDB and OMDb API clients
-├── services/                 Business logic: film CRUD, TMDB refresh/merge,
-│                             sort-key computation, rating aggregation
-├── routers/                  API endpoints: films, editions, search, posters
-└── tests/                    pytest unit tests for the pure-function services
-
-frontend/
-├── index.html
-└── static/
-    ├── css/styles.css        Single stylesheet, theme via CSS custom properties
-    └── js/                   ES modules: api.js, catalogue.js, search.js,
-                               detail.js, editions.js, dom.js
+src/
+├── backend/
+│   ├── main.py              FastAPI app: mounts routers, serves the frontend
+│   ├── config.py             Typed settings loaded once from .env
+│   ├── db.py                 SQLAlchemy engine/session setup
+│   ├── models.py             ORM models (films, genres, cast, crew, cuts,
+│   │                          editions, film_history)
+│   ├── schemas.py             Pydantic request/response models
+│   ├── clients/               Async TMDB and OMDb API clients
+│   ├── services/               Business logic: film CRUD, TMDB refresh/merge,
+│   │                            sort-key computation, rating aggregation
+│   ├── routers/                 API endpoints: films, editions, search, posters
+│   └── tests/                    pytest unit tests for the pure-function services
+│
+└── frontend/
+    ├── index.html
+    └── static/
+        ├── css/styles.css     Single stylesheet, theme via CSS custom properties
+        └── js/                ES modules: api.js, catalogue.js, search.js,
+                                 detail.js, editions.js, dom.js
 
 scripts/
 └── backfill_overview.py, backfill_franchise_sort.py
@@ -77,17 +78,22 @@ scripts/
 
 data/                        Gitignored: the SQLite database and downloaded
                               poster images. Created automatically on first run.
+
+Run Program.bat              Double-click to start the app locally
+Run Mobile App Server.bat    Double-click to start the app on the LAN (HTTPS, for phone access)
 ```
+
+`backend` and `frontend` live under `src/` so the repo root only holds project-level files (config, scripts, the two run shortcuts) rather than mixing them in with application source. The package is still imported as `backend.*` everywhere (`pyproject.toml`'s `[tool.setuptools.packages.find]` points `where` at `src`), so no import paths changed — only where the files physically live.
 
 ### Backend module responsibilities
 
-**`backend/models.py`** defines the schema: `films` is the aggregate root, with normalised child tables for `genres`, `cast_members`, `crew_members` (one table with a `role` column rather than nine separate lists), `cuts`, and `editions` (with junction tables for which cuts belong to which edition, plus `edition_sound`/`edition_extras`). A `film_history` table stores a JSON snapshot before every destructive write, acting as an undo/audit log — the modern equivalent of the old app's `.backup` files.
+**`src/backend/models.py`** defines the schema: `films` is the aggregate root, with normalised child tables for `genres`, `cast_members`, `crew_members` (one table with a `role` column rather than nine separate lists), `cuts`, and `editions` (with junction tables for which cuts belong to which edition, plus `edition_sound`/`edition_extras`). A `film_history` table stores a JSON snapshot before every destructive write, acting as an undo/audit log — the modern equivalent of the old app's `.backup` files.
 
-**`backend/services/film_service.py`** is the orchestration layer: building a TMDB search preview, creating a film (with its editions and genres in one transaction), merging a TMDB "refresh" while preserving manually-entered data (a rating the user typed in isn't overwritten by a blank fetch; a BBFC rating is only filled in if it was previously empty), and promoting or dismissing watchlist entries.
+**`src/backend/services/film_service.py`** is the orchestration layer: building a TMDB search preview, creating a film (with its editions and genres in one transaction), merging a TMDB "refresh" while preserving manually-entered data (a rating the user typed in isn't overwritten by a blank fetch; a BBFC rating is only filled in if it was previously empty), and promoting or dismissing watchlist entries.
 
-**`backend/services/sort_title.py`** computes the sort key used for alphabetical browsing. It strips leading articles ("The Batman" → sorts as "Batman"), treats leading numbers numerically rather than lexicographically (so "12 Strong" sorts before "102 Dalmatians"), and — using TMDB's collection data — groups a franchise's films together in release order rather than scattering them by each sequel's own subtitle.
+**`src/backend/services/sort_title.py`** computes the sort key used for alphabetical browsing. It strips leading articles ("The Batman" → sorts as "Batman"), treats leading numbers numerically rather than lexicographically (so "12 Strong" sorts before "102 Dalmatians"), and — using TMDB's collection data — groups a franchise's films together in release order rather than scattering them by each sequel's own subtitle.
 
-**`backend/clients/`** wrap the TMDB and OMDb HTTP APIs with `httpx.AsyncClient`, decoding responses as UTF-8 explicitly rather than relying on auto-detected encoding (the original `requests`-based client occasionally mojibake'd non-English cast names for exactly this reason).
+**`src/backend/clients/`** wrap the TMDB and OMDb HTTP APIs with `httpx.AsyncClient`, decoding responses as UTF-8 explicitly rather than relying on auto-detected encoding (the original `requests`-based client occasionally mojibake'd non-English cast names for exactly this reason).
 
 ---
 
@@ -104,7 +110,7 @@ data/                        Gitignored: the SQLite database and downloaded
 
 - Search TMDB by title, preview full metadata before saving, optionally add one or more physical editions (format, cuts, packaging, sound, region, etc.) in the same step
 - Add straight to the collection, or to the **watchlist** for films you want but don't yet own
-- **Scan packaging photos**: photograph the front and/or back of a disc case (from your phone, if running via `run_lan.bat`) and the app OCRs it locally (Tesseract, no cloud API) to prefill format, aspect ratio, sound, region, discs, publisher, extras, and cuts — reviewed and edited before saving, same as everything else in the edition form
+- **Scan packaging photos**: photograph the front and/or back of a disc case (from your phone, if running via `Run Mobile App Server.bat`) and the app OCRs it locally (Tesseract, no cloud API) to prefill format, aspect ratio, sound, region, discs, publisher, extras, and cuts — reviewed and edited before saving, same as everything else in the edition form
 
 ### Editing
 
@@ -151,7 +157,7 @@ OMDB_API_KEY=        # OMDb API key
 
 ### 3. Run it
 
-Double-click `run.bat` (Windows) — it starts the server and opens your browser automatically — or run directly:
+Double-click **`Run Program.bat`** (Windows) — it starts the server and opens your browser automatically — or run directly:
 
 ```bash
 python -m uvicorn backend.main:app --port 8000
@@ -162,7 +168,7 @@ Then open **http://127.0.0.1:8000**. The SQLite database and poster folder are c
 ### 4. Run the tests
 
 ```bash
-python -m pytest backend/tests
+python -m pytest
 ```
 
 ---
@@ -180,7 +186,7 @@ The app can be installed on a phone as a standalone app (home-screen icon, no br
    ```
    Including `<hostname>.local` means the cert keeps working even after your router reassigns the LAN IP.
 5. **Trust the CA on your phone**: copy the root CA (find its location with `mkcert -CAROOT`, the file is `rootCA.pem`) to your phone, then Android Settings → Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate. Confirm it's trusted for Wi-Fi/apps.
-6. **Run `run_lan.bat`** instead of `run.bat` - it binds the server to your LAN with HTTPS.
+6. **Run `Run Mobile App Server.bat`** instead of `Run Program.bat` - it binds the server to your LAN with HTTPS.
 7. On your phone, on the same WiFi, visit `https://<hostname>.local:8000` in Chrome. No security warning should appear. Use Chrome's install prompt (or ⋮ menu → "Install app"/"Add to Home Screen") to install it.
 
 ---
@@ -217,7 +223,7 @@ Ratings are stored per source (`rating_tmdb`, `rating_imdb`, `rating_rotten_toma
 
 ## Testing
 
-The pure-function services (title normalisation, sort-key computation, rating aggregation) have unit test coverage under `backend/tests/`, including the specific edge cases discovered during real-collection use: `Alien³`, both `Planet of the Apes` entries, numeric-leading titles (`'71`, `10 Cloverfield Lane`, `102 Dalmatians`), and franchise chronological ordering (Captain America, Alien, Bourne).
+The pure-function services (title normalisation, sort-key computation, rating aggregation) have unit test coverage under `src/backend/tests/`, including the specific edge cases discovered during real-collection use: `Alien³`, both `Planet of the Apes` entries, numeric-leading titles (`'71`, `10 Cloverfield Lane`, `102 Dalmatians`), and franchise chronological ordering (Captain America, Alien, Bourne).
 
 The rest of the application (API endpoints, database writes, the TMDB refresh/merge logic) has been exercised through manual and scripted end-to-end testing against the real migrated collection rather than an automated integration suite.
 

@@ -1,3 +1,7 @@
+# ==============================================================
+# BACKFILL OVERVIEW — fetch each film's TMDB synopsis
+# ==============================================================
+
 """One-off backfill: fetch each film's synopsis ("overview") from TMDB.
 
 The original terminal importer never fetched or stored this field, so every

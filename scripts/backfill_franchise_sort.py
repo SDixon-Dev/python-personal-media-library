@@ -1,3 +1,7 @@
+# ==============================================================
+# BACKFILL FRANCHISE SORT — fetch TMDB collections, recompute sort_title
+# ==============================================================
+
 """One-off backfill: fetch each film's TMDB "collection" (franchise) and
 recompute sort_title so sequels group together in release order instead of
 scattering alphabetically by their own subtitle (e.g. "Captain America:

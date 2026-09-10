@@ -1,8 +1,12 @@
+# ==============================================================
+# GENERATE PWA ICONS — draws placeholder home-screen icon PNGs
+# ==============================================================
+
 """One-off: generate placeholder PWA home-screen icons.
 
 Draws a simple monogram in the app's own colour scheme (--bg / --accent from
 styles.css) since there's no designer artwork yet. Swap
-frontend/static/icons/icon-*.png with real artwork later - no manifest
+src/frontend/static/icons/icon-*.png with real artwork later - no manifest
 changes needed as long as the filenames/sizes stay the same.
 
 Usage:
@@ -26,7 +30,7 @@ FONT_CANDIDATES = [
     r"C:\Windows\Fonts\arialbd.ttf",
 ]
 
-OUTPUT_DIR = Path(__file__).resolve().parent.parent / "frontend" / "static" / "icons"
+OUTPUT_DIR = Path(__file__).resolve().parent.parent / "src" / "frontend" / "static" / "icons"
 SIZES = (192, 512)
 
 
