@@ -30,8 +30,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from backend.db import get_db
-from backend.models import Cut, CrewMember, Edition, Film, Genre
-from backend.schemas import FilmCreateIn, FilmDetail, FilmFilters, FilmPatchIn, FilmSummary
+from backend.models import Cut, CrewMember, Edition, EditionSound, Film, Genre
+from backend.schemas import EditionFieldOptions, FilmCreateIn, FilmDetail, FilmFilters, FilmPatchIn, FilmSummary
 from backend.services.film_queries import build_film_query
 from backend.services.film_serializers import to_detail, to_summary
 from backend.services.film_service import (
@@ -41,7 +41,7 @@ from backend.services.film_service import (
     build_refresh_preview,
     create_film,
     delete_film,
-    dismiss_watchlist_seen,
+    mark_watchlist_seen,
     mark_watchlist_bought,
 )
 
@@ -170,6 +170,26 @@ def get_filters(watchlist: bool = False, db: Session = Depends(get_db)) -> FilmF
     )
 
 
+@router.get("/edition-options", response_model=EditionFieldOptions)
+def get_edition_field_options(db: Session = Depends(get_db)) -> EditionFieldOptions:
+    """Every distinct value already typed into packaging/aspect_ratio/region/
+    publisher/sound on any edition, so the add/edit edition form (see
+    createEditionFieldset() in editions.js) can offer a dropdown of values
+    already in use - picking one reuses its exact phrasing, rather than a
+    hand-typed near-duplicate silently falling outside the filters above."""
+
+    def distinct_values(column):
+        return [row[0] for row in db.query(column).filter(column.isnot(None)).distinct().order_by(column).all()]
+
+    return EditionFieldOptions(
+        packaging=distinct_values(Edition.packaging),
+        aspect_ratio=distinct_values(Edition.aspect_ratio),
+        region=distinct_values(Edition.region),
+        publisher=distinct_values(Edition.publisher),
+        sound=distinct_values(EditionSound.value),
+    )
+
+
 @router.get("/{film_id}", response_model=FilmDetail)
 def get_film(film_id: int, db: Session = Depends(get_db)) -> FilmDetail:
     """The full detail panel, opened by clicking a poster tile."""
@@ -254,12 +274,12 @@ def remove_film(film_id: int, db: Session = Depends(get_db)) -> None:
 # --------------------------------------------------------------
 
 
-@router.post("/{film_id}/watchlist/mark-seen", status_code=204)
-def watchlist_mark_seen(film_id: int, db: Session = Depends(get_db)) -> None:
-    """Seen it (without owning a copy) just removes it from the watchlist -
-    it does NOT get added to the collection. Only "bought it" does that."""
+@router.post("/{film_id}/watchlist/mark-seen", response_model=FilmDetail)
+def watchlist_mark_seen(film_id: int, db: Session = Depends(get_db)) -> FilmDetail:
+    """Seen it: marks the film watched but keeps it on the watchlist until
+    it's bought. Only "bought it" moves it into the collection."""
     film = _get_film_or_404(film_id, db)
-    dismiss_watchlist_seen(db, film)
+    return to_detail(mark_watchlist_seen(db, film))
 
 
 @router.post("/{film_id}/watchlist/mark-bought", response_model=FilmDetail)

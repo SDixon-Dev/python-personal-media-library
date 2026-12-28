@@ -62,6 +62,12 @@ export function getFilters(watchlist = false) {
   return requestJson(`${BASE}/films/filters?${buildQuery({ watchlist })}`);
 }
 
+// Distinct packaging/aspect_ratio/region/publisher/sound values already
+// used somewhere in the collection - populates the edition form's dropdowns.
+export function getEditionFieldOptions() {
+  return requestJson(`${BASE}/films/edition-options`);
+}
+
 export function getFilm(id) {
   return requestJson(`${BASE}/films/${id}`);
 }
@@ -83,7 +89,7 @@ async function post(url) {
   return response.status === 204 ? null : response.json();
 }
 
-// Removes the film from the watchlist entirely - does NOT add it to the collection.
+// Marks the film as seen; it stays on the watchlist until it's bought.
 export function markWatchlistSeen(id) {
   return post(`${BASE}/films/${id}/watchlist/mark-seen`);
 }

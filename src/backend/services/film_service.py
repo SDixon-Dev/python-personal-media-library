@@ -603,12 +603,16 @@ def delete_film(db: Session, film: Film) -> None:
     db.commit()
 
 
-def dismiss_watchlist_seen(db: Session, film: Film) -> None:
-    """Having seen it (without owning a copy) doesn't belong in the physical
-    collection this app tracks - just drop it off the watchlist entirely.
-    Only "bought it" actually promotes a film into the collection.
+def mark_watchlist_seen(db: Session, film: Film) -> Film:
+    """Seen it, but not bought it yet: mark it watched and keep it on the
+    watchlist, so it stays there until it's bought. Only "bought it"
+    moves a film into the collection.
     """
-    delete_film(db, film)
+    save_snapshot(db, film, action="update")
+    film.watched = True
+    db.commit()
+    db.refresh(film)
+    return film
 
 
 def mark_watchlist_bought(db: Session, film: Film) -> Film:

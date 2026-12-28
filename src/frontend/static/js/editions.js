@@ -11,15 +11,33 @@
  */
 
 import { escapeHtml } from './dom.js';
-import { scanEditionPhotos } from './api.js';
+import { getEditionFieldOptions, scanEditionPhotos } from './api.js';
 
 // "DTS-HD MA, English 5.1" -> ["DTS-HD MA", "English 5.1"] - used for the
-// comma-separated Sound/Extras text fields, which store a list of strings.
+// comma-separated Extras text field, which stores a list of strings.
 function splitList(value) {
   return value
     .split(',')
     .map((v) => v.trim())
     .filter(Boolean);
+}
+
+// The sentinel option value meaning "none of the above - let me type one".
+const OTHER_VALUE = '__other__';
+
+// Fetched once and shared by every edition form on the page (add-film,
+// add-another-edition, edit-edition) rather than once per form - the list
+// of values in use barely changes within a single browsing session.
+let fieldOptionsPromise = null;
+
+function loadFieldOptions() {
+  if (!fieldOptionsPromise) {
+    fieldOptionsPromise = getEditionFieldOptions().catch((error) => {
+      console.error('Failed to load edition field options', error);
+      return { packaging: [], aspect_ratio: [], region: [], publisher: [], sound: [] };
+    });
+  }
+  return fieldOptionsPromise;
 }
 
 /**
@@ -40,6 +58,21 @@ export function createEditionFieldset(availableCuts, existing = null) {
   const existingCutNames = existing ? existing.cuts : [];
   let allCutNames = availableCuts.map((c) => c.name);
   const newCuts = [];
+  let soundValues = [...(existing?.sound ?? [])];
+
+  // A <select> of already-used values plus a trailing "Other…" option,
+  // paired with a text input (hidden unless "Other…" is picked) for typing
+  // a value that's never been used before - see populateDropdown() below.
+  function dropdownFieldHtml(field, label) {
+    return `
+      <label>${label}
+        <select name="${field}">
+          <option value="">— loading… —</option>
+        </select>
+        <input type="text" name="${field}_other" class="other-input" placeholder="Enter new ${label.toLowerCase()}" hidden>
+      </label>
+    `;
+  }
 
   fieldset.innerHTML = `
     <legend>Physical Edition</legend>
@@ -88,14 +121,24 @@ export function createEditionFieldset(availableCuts, existing = null) {
       <input type="text" name="location" placeholder="e.g. Blu-ray Collection" value="${escapeHtml(existing?.location ?? '')}">
     </label>
     <div class="two-col">
-      <label>Packaging<input type="text" name="packaging" value="${escapeHtml(existing?.packaging ?? '')}"></label>
-      <label>Aspect Ratio<input type="text" name="aspect_ratio" value="${escapeHtml(existing?.aspect_ratio ?? '')}"></label>
-      <label>Region<input type="text" name="region" value="${escapeHtml(existing?.region ?? '')}"></label>
+      ${dropdownFieldHtml('packaging', 'Packaging')}
+      ${dropdownFieldHtml('aspect_ratio', 'Aspect Ratio')}
+      ${dropdownFieldHtml('region', 'Region')}
       <label>Discs<input type="number" name="discs" min="1" value="${existing?.discs ?? ''}"></label>
       <label>Edition Release Year<input type="number" name="release_year" value="${existing?.release_year ?? ''}"></label>
-      <label>Publisher<input type="text" name="publisher" value="${escapeHtml(existing?.publisher ?? '')}"></label>
+      ${dropdownFieldHtml('publisher', 'Publisher')}
     </div>
-    <label>Sound (comma-separated)<input type="text" name="sound" placeholder="e.g. DTS-HD MA 5.1" value="${escapeHtml((existing?.sound ?? []).join(', '))}"></label>
+    <div class="sound-picker">
+      <span class="field-label">Sound</span>
+      <div class="sound-chips"></div>
+      <div class="sound-add-row">
+        <select class="sound-select">
+          <option value="">— loading… —</option>
+        </select>
+        <input type="text" class="sound-other-input other-input" placeholder="Enter new sound track" hidden>
+        <button type="button" class="sound-add-btn">Add</button>
+      </div>
+    </div>
     <label>Extras (comma-separated)<input type="text" name="extras" placeholder="e.g. Commentary, Deleted Scenes" value="${escapeHtml((existing?.extras ?? []).join(', '))}"></label>
   `;
 
@@ -162,6 +205,123 @@ export function createEditionFieldset(availableCuts, existing = null) {
   });
 
   // --------------------------------------------------------------
+  // Dropdown-with-"Other" fields: packaging, aspect ratio, region, and
+  // publisher all reuse exact values already typed in elsewhere in the
+  // collection (fetched once by loadFieldOptions() above), so a browse
+  // filter looking for "DTS-HD MA" or "2.40:1" isn't missed because this
+  // edition's value was hand-typed as a near-duplicate. "Other…" still
+  // allows a genuinely new value.
+  // --------------------------------------------------------------
+
+  const DROPDOWN_FIELDS = ['packaging', 'aspect_ratio', 'region', 'publisher'];
+
+  // Fills one <select> with `options` (plus a blank and an "Other…" entry)
+  // and selects whichever one matches `currentValue` - or, if `currentValue`
+  // isn't one of `options` at all, selects "Other…" and reveals `otherInput`
+  // pre-filled with it, so an existing edition's value is never silently lost.
+  function populateDropdown(select, otherInput, options, currentValue) {
+    select.innerHTML = '';
+
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = '— None —';
+    select.append(blank);
+
+    for (const value of options) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      select.append(option);
+    }
+
+    const other = document.createElement('option');
+    other.value = OTHER_VALUE;
+    other.textContent = 'Other…';
+    select.append(other);
+
+    if (currentValue && options.includes(currentValue)) {
+      select.value = currentValue;
+      otherInput.hidden = true;
+      otherInput.value = '';
+    } else if (currentValue) {
+      select.value = OTHER_VALUE;
+      otherInput.hidden = false;
+      otherInput.value = currentValue;
+    } else {
+      select.value = '';
+      otherInput.hidden = true;
+      otherInput.value = '';
+    }
+  }
+
+  function wireDropdownOtherToggle(select, otherInput) {
+    select.addEventListener('change', () => {
+      otherInput.hidden = select.value !== OTHER_VALUE;
+      if (!otherInput.hidden) otherInput.focus();
+    });
+  }
+
+  // Reads one dropdown-with-other field back out as the string (or null)
+  // the backend expects - whichever of the select/other-input is live.
+  function readDropdown(field) {
+    const select = fieldset.querySelector(`select[name="${field}"]`);
+    const otherInput = fieldset.querySelector(`input[name="${field}_other"]`);
+    if (select.value === OTHER_VALUE) return otherInput.value.trim() || null;
+    return select.value || null;
+  }
+
+  // Same "pick from what's already used, or type something new" idea as
+  // the dropdown fields above, but for sound - which is a *list* of tracks
+  // per edition rather than one value, shown as removable chips.
+  const soundSelect = fieldset.querySelector('.sound-select');
+  const soundOtherInput = fieldset.querySelector('.sound-other-input');
+  const soundChipsEl = fieldset.querySelector('.sound-chips');
+
+  function renderSoundChips() {
+    soundChipsEl.innerHTML = '';
+
+    for (const value of soundValues) {
+      const chip = document.createElement('span');
+      chip.className = 'filter-chip';
+      chip.innerHTML = `${escapeHtml(value)} <button type="button" aria-label="Remove sound track">&times;</button>`;
+      chip.querySelector('button').addEventListener('click', () => {
+        soundValues = soundValues.filter((v) => v !== value);
+        renderSoundChips();
+      });
+      soundChipsEl.append(chip);
+    }
+  }
+
+  renderSoundChips();
+  wireDropdownOtherToggle(soundSelect, soundOtherInput);
+
+  fieldset.querySelector('.sound-add-btn').addEventListener('click', () => {
+    const value = soundSelect.value === OTHER_VALUE ? soundOtherInput.value.trim() : soundSelect.value;
+    if (!value || soundValues.includes(value)) return;
+
+    soundValues = [...soundValues, value];
+    renderSoundChips();
+
+    soundSelect.value = '';
+    soundOtherInput.value = '';
+    soundOtherInput.hidden = true;
+  });
+
+  // Populate every dropdown once the shared field-options fetch resolves -
+  // the form is already fully usable before this lands, it just starts
+  // with "— loading… —" as each select's only option until then.
+  loadFieldOptions().then((options) => {
+    for (const field of DROPDOWN_FIELDS) {
+      const select = fieldset.querySelector(`select[name="${field}"]`);
+      const otherInput = fieldset.querySelector(`input[name="${field}_other"]`);
+      populateDropdown(select, otherInput, options[field] ?? [], existing?.[field] ?? null);
+      wireDropdownOtherToggle(select, otherInput);
+    }
+
+    populateDropdown(soundSelect, soundOtherInput, options.sound ?? [], null);
+  });
+
+  // --------------------------------------------------------------
   // Reading the form back out, as a plain object shaped like the
   // backend's EditionIn/EditionPatchIn schema (see src/backend/schemas.py)
   // --------------------------------------------------------------
@@ -176,16 +336,16 @@ export function createEditionFieldset(availableCuts, existing = null) {
     return {
       format: get('format'),
       edition_name: get('edition_name') || 'Standard Edition',
-      packaging: get('packaging') || null,
-      aspect_ratio: get('aspect_ratio') || null,
-      region: get('region') || null,
+      packaging: readDropdown('packaging'),
+      aspect_ratio: readDropdown('aspect_ratio'),
+      region: readDropdown('region'),
       discs: get('discs') ? Number(get('discs')) : null,
       release_year: get('release_year') ? Number(get('release_year')) : null,
-      publisher: get('publisher') || null,
+      publisher: readDropdown('publisher'),
       location: get('location') || null,
       cuts: selectedExistingNames,
       new_cuts: selectedNewCuts,
-      sound: splitList(get('sound')),
+      sound: [...soundValues],
       extras: splitList(get('extras')),
     };
   }
@@ -198,16 +358,41 @@ export function createEditionFieldset(availableCuts, existing = null) {
       fieldset.querySelector(`[name="${name}"]`).value = value;
     };
 
+    // Same "don't overwrite" rule as setIfPresent above, but for a
+    // dropdown-with-other field: only applies if the dropdown is still on
+    // its blank "— None —" option, and falls back to "Other…" (with the
+    // scanned text visible) when the scanned value isn't already an option.
+    const setDropdownIfPresent = (field, value) => {
+      if (value === null || value === undefined || value === '') return;
+
+      const select = fieldset.querySelector(`select[name="${field}"]`);
+      const otherInput = fieldset.querySelector(`input[name="${field}_other"]`);
+      if (select.value !== '') return;
+
+      if ([...select.options].some((option) => option.value === value)) {
+        select.value = value;
+        otherInput.hidden = true;
+      } else {
+        select.value = OTHER_VALUE;
+        otherInput.hidden = false;
+        otherInput.value = value;
+      }
+    };
+
     setIfPresent('format', scanResult.format);
     setIfPresent('edition_name', scanResult.edition_name);
-    setIfPresent('packaging', scanResult.packaging);
-    setIfPresent('aspect_ratio', scanResult.aspect_ratio);
-    setIfPresent('region', scanResult.region);
+    setDropdownIfPresent('packaging', scanResult.packaging);
+    setDropdownIfPresent('aspect_ratio', scanResult.aspect_ratio);
+    setDropdownIfPresent('region', scanResult.region);
     setIfPresent('discs', scanResult.discs);
     setIfPresent('release_year', scanResult.release_year);
-    setIfPresent('publisher', scanResult.publisher);
+    setDropdownIfPresent('publisher', scanResult.publisher);
 
-    if (scanResult.sound?.length) setIfPresent('sound', scanResult.sound.join(', '));
+    for (const value of scanResult.sound ?? []) {
+      if (!soundValues.includes(value)) soundValues = [...soundValues, value];
+    }
+    if (scanResult.sound?.length) renderSoundChips();
+
     if (scanResult.extras?.length) setIfPresent('extras', scanResult.extras.join(', '));
 
     for (const cut of scanResult.cuts ?? []) {

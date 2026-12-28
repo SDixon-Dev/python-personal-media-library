@@ -270,6 +270,8 @@ document.querySelectorAll('#view-buttons button').forEach((button) => {
   button.addEventListener('click', () => {
     setActiveButton('view-buttons', button);
     state.watchlist = button.dataset.value === 'watchlist';
+    // Lets the stylesheet switch the page to the wishlist colour
+    document.body.classList.toggle('wishlist-view', state.watchlist);
 
     document.getElementById('watched-dropdown').hidden = state.watchlist;
     document.getElementById('format-dropdown').hidden = state.watchlist;
@@ -541,7 +543,7 @@ function tileMeta(film) {
 async function handleWatchlistAction(filmId, action) {
   try {
     if (action === 'seen') {
-      // Removes it from the watchlist only - does NOT add it to the collection.
+      // Marks it seen; it stays on the watchlist until it's bought.
       await markWatchlistSeen(filmId);
     } else {
       await markWatchlistBought(filmId);
@@ -636,7 +638,16 @@ function renderGrid(films) {
         handleWatchlistAction(film.id, 'bought');
       });
 
-      actions.append(seenBtn, boughtBtn);
+      // Once seen, the Seen It button goes and a badge on the poster says so.
+      if (film.watched) {
+        const seenBadge = document.createElement('span');
+        seenBadge.className = 'seen-badge';
+        seenBadge.textContent = '✓ Seen';
+        posterWrap.append(seenBadge);
+        actions.append(boughtBtn);
+      } else {
+        actions.append(seenBtn, boughtBtn);
+      }
       tile.append(actions);
     }
 

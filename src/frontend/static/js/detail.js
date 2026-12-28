@@ -241,9 +241,9 @@ function renderView() {
   const watchlistBanner = film.is_watchlist
     ? `
       <div class="watchlist-banner">
-        <span>On your wishlist - not yet in the collection</span>
+        <span>${film.watched ? '✓ Seen - on your wishlist until you buy it' : 'On your wishlist - not yet in the collection'}</span>
         <div class="detail-toolbar">
-          <button type="button" id="watchlist-seen-btn" class="watchlist-action-btn">I've Seen It</button>
+          ${film.watched ? '' : `<button type="button" id="watchlist-seen-btn" class="watchlist-action-btn">I've Seen It</button>`}
           <button type="button" id="watchlist-bought-btn" class="watchlist-action-btn">I've Bought It</button>
         </div>
       </div>
@@ -311,7 +311,7 @@ function renderView() {
   if (watchedToggle) watchedToggle.addEventListener('click', handleWatchedToggle);
 
   const seenBtn = document.getElementById('watchlist-seen-btn');
-  if (seenBtn) seenBtn.addEventListener('click', handleWatchlistSeen);
+  if (seenBtn) seenBtn.addEventListener('click', () => handleWatchlistPromote('mark-seen'));
 
   const boughtBtn = document.getElementById('watchlist-bought-btn');
   if (boughtBtn) boughtBtn.addEventListener('click', () => handleWatchlistPromote('mark-bought'));
@@ -346,22 +346,6 @@ async function handleWatchlistPromote(action) {
     currentFilm = await watchlistActionApi(currentFilm.id, action);
     notifyCollectionChanged();
     renderView();
-  } catch (error) {
-    showActionError(error.message);
-  }
-}
-
-async function handleWatchlistSeen() {
-  showActionError('');
-  const title = currentFilm.title;
-
-  try {
-    // Seen it (without owning a copy) only removes it from the watchlist -
-    // it is not added to the collection.
-    await watchlistActionApi(currentFilm.id, 'mark-seen');
-    notifyCollectionChanged();
-    panel.innerHTML = `<div class="deleted-message"><p>✓ "${escapeHtml(title)}" removed from wishlist</p></div>`;
-    setTimeout(closeDetail, 1400);
   } catch (error) {
     showActionError(error.message);
   }

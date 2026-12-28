@@ -126,6 +126,20 @@ class FilmFilters(BaseModel):
     aspect_ratios: list[str]
 
 
+class EditionFieldOptions(BaseModel):
+    """Every distinct value already typed into these fields on any edition
+    in the collection, so the add/edit edition form can offer them as a
+    dropdown instead of a blank text box - picking an existing value reuses
+    its exact phrasing rather than risking a near-duplicate (e.g. "DTS-HD MA"
+    vs "DTS HD MA") that the browse filters above then fail to match."""
+
+    packaging: list[str]
+    aspect_ratio: list[str]
+    region: list[str]
+    publisher: list[str]
+    sound: list[str]
+
+
 # --------------------------------------------------------------
 # 2. Search / add-film flow
 # --------------------------------------------------------------

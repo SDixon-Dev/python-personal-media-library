@@ -10,18 +10,32 @@
    elsewhere as var(--name) - change a value here and it updates everywhere
    it's used, rather than needing to find-and-replace a colour across the
    whole file. */
+/* Palette built with the golden ratio from the main blue (#2e5df2, hue 226°):
+     accent = hue + 137.5° (the golden angle), brightness 95%  -> red
+     light  = saturation x 0.382, brightness 81%               -> blue-grey
+     dark   = brightness x 0.382                               -> navy
+   Roles (60-30-10): navy backgrounds, blue for main actions, red as the
+   accent for counts, focus, filters and film tiles. --secondary-light is the same
+   light-shade rule applied to the red, for small red text. */
 :root {
-  --bg: #0a0a0d;
-  --bg-panel: #141216;
-  --bg-tile: #1b181d;
+  --bg: #070e23;
+  --bg-panel: #09122e;
+  --bg-tile: #0b1639;
+  --tile-base: #0e1b45;
   --text: #e7e3dd;
-  --text-muted: #8c8680;
-  --accent: #ff3b30;
-  --accent-soft: rgba(255, 59, 48, 0.16);
-  --secondary: #35d68a;
-  --secondary-soft: rgba(53, 214, 138, 0.16);
+  --text-muted: #8f9ecf;
+  --accent: #2e5df2;
+  --accent-soft: rgba(46, 93, 242, 0.22);
+  --secondary: #f2382e;
+  --secondary-soft: rgba(242, 56, 46, 0.16);
+  --secondary-light: #f2aba7;
+  /* Wishlist colour: one more golden-angle step round the wheel
+     (red + 137.5° -> green), so it belongs to the same family. */
+  --wish: #2ef271;
+  --wish-soft: rgba(46, 242, 113, 0.16);
+  --wish-light: #a7f2c1;
   --danger: #b3182f;
-  --border: #2c2830;
+  --border: #172f78;
   --radius: 3px;
   --font-display: "Orbitron", sans-serif;
   --font-body: "Share Tech Mono", "Courier New", monospace;
@@ -38,8 +52,30 @@
 body {
   margin: 0;
   font-family: var(--font-body);
-  background: var(--bg);
   color: var(--text);
+  /* Layers, top to bottom: blue "projector" glow behind the title, faint red
+     glow in the lower corners, then navy fading to near-black. Fixed, so the
+     light stays put while the poster grid scrolls over it. */
+  background:
+    radial-gradient(ellipse 70% 45% at 50% -8%, rgba(46, 93, 242, 0.38), transparent 70%),
+    radial-gradient(circle at 0% 100%, rgba(242, 56, 46, 0.12), transparent 38%),
+    radial-gradient(circle at 100% 100%, rgba(242, 56, 46, 0.10), transparent 38%),
+    linear-gradient(180deg, #0b1636 0%, var(--bg) 45%, #04070f 100%);
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+
+/* Film grain: an SVG noise texture laid over the page at low opacity, so the
+   background has texture rather than flat colour. pointer-events: none lets
+   every click pass straight through it. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* Form controls don't inherit font-family from the page by default in any
@@ -76,7 +112,7 @@ h1, h2, h3, h4 {
   font-size: 2.6rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  text-shadow: 0 0 14px var(--accent-soft), 0 0 2px rgba(255, 59, 48, 0.5);
+  text-shadow: 0 0 18px var(--accent-soft), 0 0 2px rgba(46, 93, 242, 0.6);
 }
 
 .search-form {
@@ -201,8 +237,8 @@ h1, h2, h3, h4 {
 
 .library-search input:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 10px var(--accent-soft);
+  border-color: var(--secondary);
+  box-shadow: 0 0 10px var(--secondary-soft);
 }
 
 .library-search input::placeholder {
@@ -312,7 +348,7 @@ h1, h2, h3, h4 {
 
 .combobox-input:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--secondary);
 }
 
 .combobox-input::placeholder {
@@ -336,7 +372,7 @@ h1, h2, h3, h4 {
   left: 0;
   z-index: 15;
   background: var(--bg-panel);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--secondary);
   border-radius: var(--radius);
   padding: 0.6rem;
   width: max-content;
@@ -417,8 +453,8 @@ h1, h2, h3, h4 {
   font-family: var(--font-display);
   font-size: 1.6rem;
   font-weight: 700;
-  color: var(--accent);
-  text-shadow: 0 0 12px var(--accent-soft);
+  color: var(--secondary);
+  text-shadow: 0 0 12px var(--secondary-soft);
   line-height: 1;
 }
 
@@ -426,7 +462,7 @@ h1, h2, h3, h4 {
   font-family: var(--font-display);
   font-size: 0.7rem;
   letter-spacing: 0.08em;
-  color: var(--text-muted);
+  color: var(--secondary-light);
   text-transform: uppercase;
 }
 
@@ -441,9 +477,9 @@ h1, h2, h3, h4 {
   align-items: center;
   gap: 0.35rem;
   font-family: var(--font-display);
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--accent);
+  background: var(--secondary-soft);
+  color: var(--secondary-light);
+  border: 1px solid var(--secondary);
   border-radius: 999px;
   padding: 0.2rem 0.5rem 0.2rem 0.7rem;
   font-size: 0.7rem;
@@ -477,7 +513,7 @@ h1, h2, h3, h4 {
 }
 
 .tile {
-  background: var(--bg-tile);
+  background: var(--tile-base);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 0;
@@ -494,8 +530,8 @@ h1, h2, h3, h4 {
 .tile:hover,
 .tile:focus-visible {
   transform: scale(1.06);
-  border-color: var(--accent);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--accent), 0 0 18px var(--accent-soft);
+  border-color: var(--secondary);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--secondary), 0 0 18px var(--secondary-soft);
   z-index: 5;
 }
 
@@ -526,7 +562,7 @@ h1, h2, h3, h4 {
   justify-content: flex-end;
   gap: 0.3rem;
   padding: 0.7rem 0.6rem;
-  background: linear-gradient(to right, transparent, rgba(8, 6, 8, 0.9) 30%, rgba(8, 6, 8, 0.97));
+  background: linear-gradient(to right, transparent, rgba(7, 14, 35, 0.9) 30%, rgba(7, 14, 35, 0.97));
   color: var(--text);
   font-family: var(--font-display);
   font-size: 0.62rem;
@@ -547,6 +583,11 @@ h1, h2, h3, h4 {
 
 .tile-info {
   padding: 0.5rem 0.6rem 0.7rem;
+  /* A solid deep-red strip (a semi-transparent red over navy turned purple),
+     brightest under the poster and fading darker, so the accent shows on
+     every film without shouting. */
+  background: linear-gradient(180deg, #4a1016, #1e0a12);
+  flex: 1;
 }
 
 .tile-title {
@@ -1017,6 +1058,54 @@ button:disabled {
   cursor: pointer;
 }
 
+/* ------------------------------------------------------------
+   Sound picker: same "dropdown of existing values, or type a new
+   one" idea as the packaging/aspect-ratio/region/publisher fields
+   above, but as a chip list since one edition can have several
+   soundtracks - mirrors .cuts-picker/.new-cut-row's layout
+   ------------------------------------------------------------ */
+
+.sound-picker {
+  margin-top: 0.6rem;
+}
+
+.sound-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+
+.sound-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.sound-add-row select,
+.sound-add-row input {
+  flex: 1;
+  min-width: 140px;
+}
+
+.sound-add-row button {
+  background: var(--bg-tile);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+/* The dropdown-with-"Other" text input next to packaging/aspect-ratio/
+   region/publisher/sound's <select> - hidden by default, revealed only
+   when "Other…" is chosen (see editions.js). */
+.other-input {
+  margin-top: 0.35rem;
+}
+
 .scan-block {
   margin-bottom: 0.75rem;
   padding-bottom: 0.75rem;
@@ -1121,7 +1210,7 @@ button:disabled {
 }
 
 /* --------------------------------------------------------------
-   Watchlist (secondary/green accent)
+   Watchlist (secondary/blue accent)
    -------------------------------------------------------------- */
 
 .watchlist-btn {
@@ -1133,26 +1222,31 @@ button:disabled {
   display: flex;
   gap: 0.3rem;
   padding: 0 0.6rem 0.6rem;
+  /* Same colour the title strip's red gradient ends on, so the red carries
+     on behind the buttons instead of stopping above them. */
+  background: #1e0a12;
 }
 
 .watchlist-action-btn {
   font-family: var(--font-display);
   text-transform: uppercase;
   letter-spacing: 0.02em;
+  white-space: nowrap;
   flex: 1;
-  background: var(--secondary-soft);
-  color: var(--secondary);
-  border: 1px solid var(--secondary);
-  border-radius: 4px;
+  background: transparent;
+  color: var(--wish-light);
+  border: 1px solid rgba(46, 242, 113, 0.35);
+  border-radius: 999px;
   padding: 0.3rem 0.3rem;
   font-size: 0.6rem;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .watchlist-action-btn:hover {
-  background: var(--secondary);
-  color: #06140d;
+  background: var(--wish);
+  border-color: var(--wish);
+  color: var(--bg);
 }
 
 .watchlist-banner {
@@ -1161,11 +1255,32 @@ button:disabled {
   gap: 0.5rem;
   margin-top: 0.75rem;
   padding: 0.6rem 0.8rem;
-  background: var(--secondary-soft);
-  border: 1px solid var(--secondary);
+  /* Quiet panel with a thin green edge, rather than a solid green box, so it
+     sits in with the navy detail panel. */
+  background: rgba(46, 242, 113, 0.05);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--wish);
   border-radius: var(--radius);
-  color: var(--secondary);
+  color: var(--text-muted);
   font-size: 0.8rem;
+}
+
+/* "Seen" badge on wishlist posters (top-left), shown instead of the
+   Seen It button once a film has been seen. */
+.seen-badge {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(7, 14, 35, 0.85);
+  border: 1px solid var(--wish);
+  color: var(--wish-light);
+  font-family: var(--font-display);
+  font-size: 0.6rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  z-index: 2;
 }
 
 .watchlist-banner .detail-toolbar {
@@ -1180,4 +1295,31 @@ button:disabled {
   border-color: var(--secondary);
   color: var(--secondary);
   background: var(--secondary-soft);
+}
+/* --------------------------------------------------------------
+   Wishlist view: catalogue.js puts .wishlist-view on <body> when the
+   Wishlist tab is active. Swapping the main colour to green here recolours
+   every button, tab and glow that uses --accent, so it's obvious which
+   list you're looking at.
+   -------------------------------------------------------------- */
+
+body.wishlist-view {
+  --accent: var(--wish);
+  --accent-soft: var(--wish-soft);
+  background:
+    radial-gradient(ellipse 70% 45% at 50% -8%, rgba(46, 242, 113, 0.26), transparent 70%),
+    radial-gradient(circle at 0% 100%, rgba(242, 56, 46, 0.12), transparent 38%),
+    radial-gradient(circle at 100% 100%, rgba(242, 56, 46, 0.10), transparent 38%),
+    linear-gradient(180deg, #0b1636 0%, var(--bg) 45%, #04070f 100%);
+  background-attachment: fixed;
+}
+
+/* White text is unreadable on bright green, so use the dark navy instead. */
+body.wishlist-view .view-toggle button.active,
+body.wishlist-view .search-form > button {
+  color: var(--bg);
+}
+
+body.wishlist-view .app-header h1 {
+  text-shadow: 0 0 18px var(--wish-soft), 0 0 2px rgba(46, 242, 113, 0.6);
 }
